@@ -1,0 +1,15 @@
+# 실행하면 생기는 기록
+lgtm.log
+career.log
+
+# 빌드 결과 (릴리스에 따로 올린다)
+LGTM.jar
+dist/
+
+# 과제 제출물과 작업 기록
+submission/
+report/
+CLAUDE.md
+
+# 미리 쓴 지원자 생성 작업 폴더
+pack-work/
