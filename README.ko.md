@@ -133,7 +133,7 @@ javac --release 21 -encoding UTF-8 -sourcepath src -d /tmp/lgtm-check tests/Inte
 java -cp /tmp/lgtm-check InterviewChecks
 ```
 
-검사 75개는 LLM 없이 돕니다. 모델이 필요한 항목은 임시 HTTP 서버로 가짜 Ollama와 가짜 OpenAI 호환 서버를 세워 확인합니다.
+검사 76개는 LLM 없이 돕니다. 모델이 필요한 항목은 임시 HTTP 서버로 가짜 Ollama와 가짜 OpenAI 호환 서버를 세워 확인합니다.
 
 ## 구조
 

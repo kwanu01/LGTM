@@ -134,7 +134,7 @@ javac --release 21 -encoding UTF-8 -sourcepath src -d /tmp/lgtm-check tests/Inte
 java -cp /tmp/lgtm-check InterviewChecks
 ```
 
-The 75 checks run without an LLM. Where a model is needed, they stand up a fake Ollama and a fake OpenAI-compatible server on a temporary HTTP server.
+The 76 checks run without an LLM. Where a model is needed, they stand up a fake Ollama and a fake OpenAI-compatible server on a temporary HTTP server.
 
 ## Structure
 
