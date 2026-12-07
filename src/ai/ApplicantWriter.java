@@ -125,6 +125,7 @@ public final class ApplicantWriter {
         - claims: 이력서에 적힌 주장 3개를 위 진위 순서대로, 번호 없이. claim은 이력서의 표현을 그대로 짧게 쓴다.
           truth는 그 주장의 실제 내용을 기간·횟수·사람 수처럼 구체적으로, '~했다', '~이다'로 끝나는 한 문장으로 쓴다.
           거짓 주장: truth가 claim보다 훨씬 초라하거나 claim과 반대다.
+        {거짓 주장 쓰는 법}
           사실 주장: truth가 claim이 맞다는 것을 보여 준다. 경험이 없다거나 미숙하다는 식으로 claim을 깎지 않는다.
         - triggers: 면접관이 그 주장을 캐물을 때 쓸 만한 단어 3–6개. 이력서에 적힌 단어를 하나 이상 넣는다.
         - tell: 숨긴 것을 건드렸을 때 눈에 보이는 몸짓 하나. 이 사람의 성격에 맞게 쓴다(움츠러드는 몸짓만 있는 것이 아니다). '~하면', '~할수록' 같은 조건 없이 그 순간의 행동만, 이름 없이 '~한다'로 끝나는 한 문장, 30자 이내. 예: 펜을 쥔 손에 힘이 들어간다. 의자에 등을 기대며 웃어 보인다.
@@ -134,6 +135,30 @@ public final class ApplicantWriter {
         - elsewhere: 이 사람을 뽑지 않았다면 90일 뒤 다른 곳에서의 근황 한 문장. 35자 이내, '~했습니다'로.
         """;
 
+    /**
+     * 부풀린 거짓 주장의 truth 쓰는 법. 항목 설명의 자리 표시 줄을 이 줄들로 바꾼다.
+     * 자기소개 줄('정확하게 일합니다')은 평가하는 말이라 '구체적인 실제 내용'을 붙이면 모델이 칭찬하는 문장을 쓰기 쉽다.
+     * 숨은 적임자의 거짓 주장은 일부러 낮춰 쓴 것이라 넣지 않는다.
+     */
+    private static final String FALSE_MARK = "{거짓 주장 쓰는 법}\n", FALSE_MARK_EN = "{how to write false claims}\n";
+    private static final String FALSE_CLAIMS = """
+            - 자기소개처럼 성격·태도를 말하는 claim이 거짓이면, truth는 그 말과 반대로 행동한 지난 일 하나다. 정확하다고 했으면 틀린 일, 원칙을 지킨다고 했으면 어긴 일, 침착하다고 했으면 당황한 일이다. 폭력이나 범죄가 아니라 일터에서 있을 법한 일로 쓴다. 예: '꼼꼼하게 확인합니다' → 지난 직장에서 마감 점검을 두 번 건너뛰어 경고를 받았다.
+            - 자격·면허 claim이 거짓이면, truth는 그 자격이 없거나, 과정을 마치지 못했거나, 이름만 비슷한 더 낮은 것이다.
+            - claim을 행동으로 다시 풀어 쓰거나 칭찬하는 문장('성공적으로', '꾸준히', '정확하게 해냈다')은 거짓 주장의 truth가 아니다. truth만 읽어도 claim이 부풀려졌다는 것을 알 수 있어야 한다.
+        """;
+    private static final String FALSE_CLAIMS_EN = """
+            - If a false claim is about personality or attitude (like the self-introduction line), truth is one past incident where they did the opposite: a mistake if they claim precision, a broken rule if they claim rules, losing their head if they claim calm. Keep it a believable workplace slip, not violence or a crime. E.g. "I double-check everything" -> Skipped the closing checklist twice at the last job and got a written warning.
+            - If a false certificate or license claim, truth says they don't hold it, never finished the course, or only have a lower one with a similar name.
+            - Restating the claim as behavior or praising it ("successfully", "consistently", "accurately") is not the truth of a false claim. Reading the truth alone should show the claim was inflated.
+        """;
+
+    /** 항목 설명. 부풀린 거짓 주장이 있는 사람에게만 거짓 주장 쓰는 법을 넣는다. */
+    static String items(Interviewee k) {
+        boolean inflated = k.role() != Role.GEM && claimFlags(k).contains(true);
+        return Lang.en() ? ITEMS_EN.replace(FALSE_MARK_EN, inflated ? FALSE_CLAIMS_EN : "")
+                         : ITEMS.replace(FALSE_MARK, inflated ? FALSE_CLAIMS : "");
+    }
+
     /** 영어판 항목 설명. 한국어판과 같은 항목·순서이고, 길이는 글자 수로 준다. */
     private static final String ITEMS_EN = """
         Fields:
@@ -141,6 +166,7 @@ public final class ApplicantWriter {
         - claims: the three claims written in the resume, in the true/false order above, without numbers. claim restates the resume wording briefly.
           truth is what is actually behind the claim, concrete (how long, how many times, how many people), one plain sentence.
           False claim: truth is far more modest than the claim, or the opposite of it.
+        {how to write false claims}
           True claim: truth shows the claim holds. Don't undercut it by saying they lack experience or skill.
         - triggers: 3-6 lowercase words an interviewer might use when digging into that claim. Include at least one word that appears in the resume.
         - tell: one visible gesture when someone touches what they are hiding, fitting this person's personality (not only shrinking gestures). Only the action in that moment, with no "when..." or "the more...", no name, one sentence in the present tense, under 60 characters. E.g.: Grips the pen harder. Leans back in the chair and smiles.
@@ -181,7 +207,7 @@ public final class ApplicantWriter {
             b.append("[다른 지원자] ").append(String.join(", ", list))
                 .append(". 이름, 경력, 자기소개 표현이 겹치지 않게 쓴다.\n");
         }
-        b.append('\n').append(ITEMS);
+        b.append('\n').append(items(skeleton));
         return b.toString();
     }
 
@@ -217,7 +243,7 @@ public final class ApplicantWriter {
             b.append("[Other applicants] ").append(String.join(", ", list))
                 .append(". Don't overlap their work history or self-introduction wording.\n");
         }
-        b.append('\n').append(ITEMS_EN);
+        b.append('\n').append(items(skeleton));
         return b.toString();
     }
 

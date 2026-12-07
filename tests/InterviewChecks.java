@@ -109,6 +109,7 @@ public final class InterviewChecks {
         interviewMethods();           // 추가: 면접 기법 판별 — 위법 소지·꼬리질문·경험 질문
         storyParse();                 // 추가: 90일 이야기 줄거리·검사·꼭 넣을 일·보고서 반영
         gradeAndMetrics();            // 추가: 그 판의 최선 기준 적합, 근무 지표, 사연 씨앗
+        falseClaimRules();            // 추가: 부풀린 거짓 주장의 truth 쓰는 법
         reviewPage();                 // 추가: 면접 복기와 보고서 쪽 나누기
         ageTwists();                  // 추가: 미성년자·60–70대 지원자
         minorHire();                  // 추가: 미성년자를 뽑았을 때
@@ -1566,6 +1567,38 @@ public final class InterviewChecks {
     private static Interviewee person(String code, String resume, String trait, String truth, Role role) {
         return new Interviewee(code, "한도윤" + code, 31, model.Gender.MALE, ResumeData.byId(resume), TraitData.byId(trait),
             TruthData.byId(truth), null, role);
+    }
+
+    /**
+     * 부풀린 거짓 주장이 있는 사람(부풀린 이력, 절박한 무난한 지원자)의 생성 프롬프트에만 거짓 주장 쓰는 법이 들어간다.
+     * 숨은 적임자의 거짓 주장은 일부러 낮춰 쓴 것이라 넣지 않고, 어느 프롬프트에도 자리 표시가 남지 않는다.
+     */
+    private static void falseClaimRules() {
+        String bad = null;
+        int inflated = 0, plain = 0;
+        try {
+            for (var lang : model.Lang.values()) {
+                model.Lang.set(lang);
+                String rule = lang == model.Lang.EN ? "one past incident where they did the opposite" : "그 말과 반대로 행동한 지난 일";
+                String cert = lang == model.Lang.EN ? "never finished the course" : "과정을 마치지 못했거나";
+                for (var sc : ScenarioData.ALL)
+                    for (int seed = 0; seed < 30; seed++)
+                        for (var p : new IntervieweeFactory().compose(sc, 1, new Random(seed * 7919L + sc.id().hashCode()), true)) {
+                            String prompt = ApplicantWriter.prompt(sc, p, List.of());
+                            boolean lies = p.truth().probes().stream().anyMatch(model.Probe::liar);
+                            boolean want = p.role() != Role.GEM && lies;
+                            boolean has = prompt.contains(rule) && prompt.contains(cert);
+                            if (want) inflated++; else plain++;
+                            if (has != want) bad = lang + " " + sc.id() + " " + p.role() + " " + p.truth().id() + " 규칙 " + has;
+                            if (prompt.contains("{")) bad = lang + " 자리 표시가 남음 " + p.truth().id();
+                        }
+            }
+        } finally {
+            model.Lang.set(model.Lang.KO);
+        }
+        if (bad == null && (inflated == 0 || plain == 0)) bad = "부풀린 " + inflated + ", 그 밖 " + plain;
+        check("추가 거짓 주장 쓰는 법: 자기소개는 반대로 한 지난 일, 자격은 없거나 낮은 것. 부풀린 거짓 주장이 있는 사람에게만(두 언어)",
+            bad == null, String.valueOf(bad));
     }
 
     private static void gradeAndMetrics() {
