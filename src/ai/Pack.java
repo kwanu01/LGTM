@@ -17,6 +17,7 @@ import java.util.regex.Pattern;
 import model.Gender;
 import model.HiddenTruth;
 import model.Interviewee;
+import model.Lang;
 import model.Probe;
 import model.Resume;
 import model.Role;
@@ -30,6 +31,10 @@ import model.TruthKind;
  */
 public final class Pack {
     public static final String RESOURCE = "/pack/applicants.json";
+    /** 영어판 묶음. 영어 지원자는 영어 표(성격·변주)와 영어 대사로 쓴다. */
+    public static final String RESOURCE_EN = "/pack/applicants.en.json";
+
+    public static String resource(Lang lang) { return lang == Lang.EN ? RESOURCE_EN : RESOURCE; }
     /** 미리 쓴 지원자의 진실 id 앞머리. "GEN_"으로 시작하므로 생성 지원자의 규칙(보고서 문장, 미성년자 판별 등)을 그대로 따른다. */
     public static final String ID_PREFIX = HiddenTruth.GENERATED + "PACK_";
 
@@ -74,23 +79,39 @@ public final class Pack {
      * 게임 중에는 면접관의 말에 이 낱말이 있으면 그 줄을 꺼낸다. 앞에 있는 것이 먼저다(그만둔 '이유'가 지원 '이유'보다 먼저).
      */
     public enum Topic {
-        QUIT("그만[두뒀]|퇴사|이직|관[두뒀]|나오신 이유|나온 이유|떠나", "전에 하던 일은 왜 그만두셨어요?"),
-        PAY("급여|시급|연봉|월급|페이|보수|돈은|돈을|희망 ?금액", "급여는 어느 정도 생각하세요?"),
-        SCHEDULE("야간|주말|근무 ?시간|언제부터|출근|교대|몇 시|밤에|새벽", "근무 시간은 괜찮으세요? 언제부터 나올 수 있어요?"),
-        STRENGTH("장점|강점|잘하는|자신 ?있", "본인 장점이 뭐라고 생각하세요?"),
-        WEAKNESS("단점|약점|부족한|못하는", "단점은 뭐라고 생각하세요?"),
-        SELF("자기소개|자기 소개|소개해|소개 좀|어떤 사람", "간단하게 자기소개 부탁드립니다."),
-        MOTIVE("지원|동기|왜 (이|여기|저희|우리)", "여기는 왜 지원하셨어요?"),
-        LAST("마지막|하고 싶은 말|질문 있|궁금한", "마지막으로 하고 싶은 말 있으세요?");
+        QUIT("그만[두뒀]|퇴사|이직|관[두뒀]|나오신 이유|나온 이유|떠나", "전에 하던 일은 왜 그만두셨어요?",
+            "\\b(?:quit|leave|left|leaving|resign\\w*|moving on|move on)\\b", "Why did you leave your last job?"),
+        PAY("급여|시급|연봉|월급|페이|보수|돈은|돈을|희망 ?금액", "급여는 어느 정도 생각하세요?",
+            "\\b(?:pay|salary|wages?|hourly rate|compensation|expect(?:ed|ing)? to (?:make|earn)|how much)\\b",
+            "What kind of pay are you looking for?"),
+        SCHEDULE("야간|주말|근무 ?시간|언제부터|출근|교대|몇 시|밤에|새벽", "근무 시간은 괜찮으세요? 언제부터 나올 수 있어요?",
+            "\\b(?:nights?|weekends?|hours|shifts?|schedule|start date|when can you start|overnight|early mornings?)\\b",
+            "Are the hours okay for you? When could you start?"),
+        STRENGTH("장점|강점|잘하는|자신 ?있", "본인 장점이 뭐라고 생각하세요?",
+            "\\b(?:strengths?|good at|best at|confident)\\b", "What would you say your strengths are?"),
+        WEAKNESS("단점|약점|부족한|못하는", "단점은 뭐라고 생각하세요?",
+            "\\b(?:weakness\\w*|weak spots?|not good at|struggle with)\\b", "And your weaknesses?"),
+        SELF("자기소개|자기 소개|소개해|소개 좀|어떤 사람", "간단하게 자기소개 부탁드립니다.",
+            "\\b(?:introduce yourself|tell me about yourself|about yourself|who you are)\\b",
+            "Could you briefly introduce yourself?"),
+        MOTIVE("지원|동기|왜 (이|여기|저희|우리)", "여기는 왜 지원하셨어요?",
+            "\\b(?:why (?:did you )?appl\\w*|why (?:this|here|us)|why do you want|what brings you|motivat\\w*)\\b",
+            "Why did you apply here?"),
+        LAST("마지막|하고 싶은 말|질문 있|궁금한", "마지막으로 하고 싶은 말 있으세요?",
+            "\\b(?:anything (?:else|to add)|any questions|last thing|final words?|before we wrap up)\\b",
+            "Is there anything else you'd like to say?");
 
-        final Pattern words;
-        /** 대답 묶음을 만들 때 면접관이 하는 말. */
-        public final String ask;
+        final Lang.Rx words;
+        private final String ask, askEn;
 
-        Topic(String words, String ask) {
-            this.words = Pattern.compile(words);
+        Topic(String words, String ask, String wordsEn, String askEn) {
+            this.words = Lang.pattern(Pattern.compile(words), Pattern.compile(wordsEn, Pattern.CASE_INSENSITIVE));
             this.ask = ask;
+            this.askEn = askEn;
         }
+
+        /** 대답 묶음을 만들 때 면접관이 하는 말(지금 언어). */
+        public String ask() { return Lang.t(ask, askEn); }
 
         public static Optional<Topic> of(String text) {
             for (Topic t : values()) if (t.words.matcher(text).find()) return Optional.of(t);
@@ -109,11 +130,14 @@ public final class Pack {
         return entries.stream().filter(e -> e.scenarioId().equals(scenarioId) && e.who().role() == role).toList();
     }
 
-    /** jar 안의 묶음. 없거나 읽지 못하면 빈 묶음. */
-    public static Pack load() {
-        try (InputStream in = Pack.class.getResourceAsStream(RESOURCE)) {
+    /** jar 안의 지금 언어 묶음. */
+    public static Pack load() { return load(Lang.now()); }
+
+    /** jar 안의 그 언어 묶음. 없거나 읽지 못하면 빈 묶음. */
+    public static Pack load(Lang lang) {
+        try (InputStream in = Pack.class.getResourceAsStream(resource(lang))) {
             if (in == null) return new Pack(List.of());
-            return parse(new String(in.readAllBytes(), StandardCharsets.UTF_8));
+            return parse(new String(in.readAllBytes(), StandardCharsets.UTF_8), lang);
         } catch (IOException | RuntimeException e) {
             core.GameLog.write("pack-load-fail " + e);
             return new Pack(List.of());
@@ -122,7 +146,10 @@ public final class Pack {
 
     // ---- JSON ----
 
-    public static Pack parse(String json) throws IOException {
+    public static Pack parse(String json) throws IOException { return parse(json, Lang.now()); }
+
+    /** 그 언어의 표(성격·변주)로 읽는다. */
+    public static Pack parse(String json, Lang lang) throws IOException {
         var root = Json.object(json);
         var out = new ArrayList<Entry>();
         if (root.get("applicants") instanceof List<?> list)
@@ -130,7 +157,7 @@ public final class Pack {
                 if (!(o instanceof Map<?, ?> m)) continue;
                 // 표에서 빠진 성격·변주로 쓴 사람은 건너뛴다. 나머지는 그대로 쓴다.
                 try {
-                    out.add(entry(m));
+                    out.add(entry(m, lang));
                 } catch (IllegalArgumentException e) {
                     core.GameLog.write("pack-skip " + e.getMessage());
                 }
@@ -197,13 +224,15 @@ public final class Pack {
         return m;
     }
 
-    public static Entry entry(Map<?, ?> m) throws IOException {
+    public static Entry entry(Map<?, ?> m) throws IOException { return entry(m, Lang.now()); }
+
+    public static Entry entry(Map<?, ?> m, Lang lang) throws IOException {
         String scenario = str(m, "scenario");
         int age = num(m, "age"), realAge = num(m, "realAge");
         var gender = Gender.valueOf(str(m, "gender"));
         var role = Role.valueOf(str(m, "role"));
-        var trait = TraitData.byId(str(m, "trait"));
-        var quirk = m.get("quirk") instanceof String q ? QuirkData.byId(q) : null;
+        var trait = TraitData.byId(str(m, "trait"), lang);
+        var quirk = m.get("quirk") instanceof String q ? QuirkData.byId(q, lang) : null;
         var r = strings(m.get("resume"));
         if (r.size() != 3) throw new IOException("이력서 줄 수");
         var resume = new Resume("GEN", r.get(0), r.get(1), r.get(2), age, age);

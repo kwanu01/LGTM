@@ -2,12 +2,13 @@ package data;
 
 import java.util.List;
 import java.util.Map;
+import model.Lang;
 import model.Role;
 import model.Tone;
 
 /**
  * 90일 보고서 문장 표 (문서 02 §9-3). 채용자 관찰 3줄, 탈락자 근황, 등급별 고정 코멘트.
- * {boss} 는 배경의 면접관 정체로 바뀐다.
+ * {boss} 는 배경의 면접관 정체로 바뀐다. 영어판 문장은 EpilogueTextEn 에 있고, 아래 공개 메서드가 지금 언어의 표를 고른다.
  */
 public final class EpilogueText {
     private EpilogueText() {}
@@ -188,7 +189,10 @@ public final class EpilogueText {
         "경쟁 위장 회사에서 같은 일을 하고 있습니다. 연봉은 두 배입니다.",
         "그의 업무 방식이 타 부서 표준 문서에 실렸습니다. 출처는 표기되지 않았습니다.");
 
-    public static final String KNOWS_TAIL = "그는 귀사의 채용 공고를 외부에 문의했습니다.";
+    private static final String KNOWS_TAIL = "그는 귀사의 채용 공고를 외부에 문의했습니다.";
+
+    /** 회사에 대해 뭔가 아는 변주(D4_KNOWS)의 탈락자 근황 뒤에 붙는 문장. */
+    public static String knowsTail() { return Lang.en() ? EpilogueTextEn.KNOWS_TAIL : KNOWS_TAIL; }
 
     private static final Map<String, Line[]> QUIRK = Map.of(
         "D1_IS_AI", new Line[] {l("4주차", "급여 명세서를 학습 데이터로 분류했습니다."),
@@ -252,6 +256,7 @@ public final class EpilogueText {
 
     /** 모델이 쓴 채용자 관찰 3줄에 시점을 붙인다. 비었으면 역할별 공통 문장. */
     public static List<Line> written(List<String> notes, Role role, Tone tone) {
+        if (Lang.en()) return EpilogueTextEn.written(notes, role, tone);
         var texts = notes.size() == 3 ? notes : COMMON_HIRE.get(role).get(idx(tone));
         var labels = tone == Tone.MUNDANE ? WRITTEN_MUNDANE : WRITTEN_SECRET;
         var out = new java.util.ArrayList<Line>();
@@ -261,12 +266,14 @@ public final class EpilogueText {
 
     /** 모델이 쓴 탈락 후 근황. 비었으면 역할별 공통 문장. */
     public static String writtenElsewhere(String note, Role role, Tone tone) {
+        if (Lang.en()) return EpilogueTextEn.writtenElsewhere(note, role, tone);
         return note == null || note.isBlank() ? COMMON_ELSEWHERE.get(role)[idx(tone)] : note;
     }
 
     private static int idx(Tone tone) { return tone == Tone.MUNDANE ? 0 : 1; }
 
     public static List<Line> hire(String truthId, Tone tone, String boss) {
+        if (Lang.en()) return EpilogueTextEn.hire(truthId, tone, boss);
         var pair = HIRE.get(truthId);
         var lines = tone == Tone.MUNDANE ? pair.mundane() : pair.secret();
         return lines.stream().map(x -> l(x.label(), withBoss(x.text(), boss))).toList();
@@ -287,15 +294,31 @@ public final class EpilogueText {
         return (last - 0xAC00) % 28 != 0;
     }
 
-    public static List<Line> refused(Tone tone) { return tone == Tone.MUNDANE ? REFUSED_MUNDANE : REFUSED_SECRET; }
-    public static Line broken(Tone tone) { return BROKEN[idx(tone)]; }
-    public static Line angry(Tone tone) { return ANGRY[idx(tone)]; }
-    public static Line quirk(String quirkId, Tone tone) { return QUIRK.get(quirkId)[idx(tone)]; }
-    public static String elsewhere(String truthId, Tone tone) { return ELSEWHERE.get(truthId)[idx(tone)]; }
-    public static List<String> success(Tone tone) { return tone == Tone.MUNDANE ? SUCCESS_MUNDANE : SUCCESS_SECRET; }
+    public static List<Line> refused(Tone tone) {
+        if (Lang.en()) return EpilogueTextEn.refused(tone);
+        return tone == Tone.MUNDANE ? REFUSED_MUNDANE : REFUSED_SECRET;
+    }
+
+    public static Line broken(Tone tone) { return Lang.en() ? EpilogueTextEn.broken(tone) : BROKEN[idx(tone)]; }
+
+    public static Line angry(Tone tone) { return Lang.en() ? EpilogueTextEn.angry(tone) : ANGRY[idx(tone)]; }
+
+    public static Line quirk(String quirkId, Tone tone) {
+        return Lang.en() ? EpilogueTextEn.quirk(quirkId, tone) : QUIRK.get(quirkId)[idx(tone)];
+    }
+
+    public static String elsewhere(String truthId, Tone tone) {
+        return Lang.en() ? EpilogueTextEn.elsewhere(truthId, tone) : ELSEWHERE.get(truthId)[idx(tone)];
+    }
+
+    public static List<String> success(Tone tone) {
+        if (Lang.en()) return EpilogueTextEn.success(tone);
+        return tone == Tone.MUNDANE ? SUCCESS_MUNDANE : SUCCESS_SECRET;
+    }
 
     /** LLM 코멘트가 실패했을 때 쓰는 등급별 고정 문장. */
     public static String gradeComment(String grade) {
+        if (Lang.en()) return EpilogueTextEn.gradeComment(grade);
         return switch (grade) {
             case "S" -> "아무 일도 없었습니다. 최고의 실적입니다.";
             case "A" -> "한 사람을 놓쳤고, 한 사람을 지켰습니다.";

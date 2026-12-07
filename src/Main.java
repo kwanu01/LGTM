@@ -24,6 +24,7 @@ import java.nio.file.Path;
 import java.util.Optional;
 import java.util.Random;
 import java.util.Scanner;
+import model.Lang;
 import ui.PlainScreen;
 import ui.Screen;
 import ui.TerminalRenderer;
@@ -34,7 +35,11 @@ import ui.TerminalRenderer;
 public final class Main {
     private Main() {}
 
+    /** 타이틀에서 고른 언어를 적어 두는 파일. 기록(lgtm.log, career.log)과 같은 폴더에 둔다. */
+    static final Path LANG_FILE = Path.of("lgtm.lang");
+
     public static void main(String[] args) {
+        Lang.set(Lang.load(LANG_FILE));
         boolean stub = false, plain = false, offline = false;
         Long seed = null;
         Path config = null;
@@ -54,7 +59,7 @@ public final class Main {
                 }
             }
         } catch (RuntimeException e) {
-            System.err.println("알 수 없는 인자: " + e.getMessage());
+            System.err.println(Lang.t("알 수 없는 인자: ", "Unknown argument: ") + e.getMessage());
             usage();
             System.exit(2);
         }
@@ -69,7 +74,8 @@ public final class Main {
         }
         if (offline) cfg = cfg.withApi(GameConfig.Api.OFFLINE);
         GameLog.open(Path.of("lgtm.log"));
-        GameLog.write("start api=" + cfg.api() + " model=" + cfg.model() + " url=" + cfg.ollamaUrl() + " stub=" + stub + " seed=" + seed);
+        GameLog.write("start api=" + cfg.api() + " model=" + cfg.model() + " url=" + cfg.ollamaUrl() + " stub=" + stub + " seed=" + seed
+            + " lang=" + Lang.now().code);
 
         LlmClient llm = stub ? new StubLlmClient() : connect(cfg);
 
@@ -115,7 +121,7 @@ public final class Main {
         Runtime.getRuntime().addShutdownHook(hook);
 
         var engine = new GameEngine(screen, input, llm, seed == null ? new Random() : new Random(seed),
-            new CareerLog(Path.of("career.log")), seed == null);
+            new CareerLog(Path.of("career.log")), seed == null, LANG_FILE);
         try {
             try {
                 engine.run();
@@ -142,10 +148,10 @@ public final class Main {
         var found = LlmFinder.find(cfg);
         LlmClient live = found.api().map(api -> (LlmClient) new LocalLlmClient(cfg, api)).orElse(null);
         found.api().ifPresent(api -> GameLog.write("llm " + api.name() + " " + api.model()));
-        Pack pack = Pack.load();
-        GameLog.write("pack " + pack.entries().size());
-        if (pack.isEmpty()) return live != null ? live : new StubLlmClient();
-        return new PackLlmClient(pack, live, found.notice());
+        Pack ko = Pack.load(Lang.KO), en = Pack.load(Lang.EN);
+        GameLog.write("pack ko=" + ko.entries().size() + " en=" + en.entries().size());
+        if (ko.isEmpty() && en.isEmpty()) return live != null ? live : new StubLlmClient();
+        return new PackLlmClient(java.util.Map.of(Lang.KO, ko, Lang.EN, en), live, found.text());
     }
 
     /** 실제 터미널인가. JDK 22부터는 파이프여도 Console 이 있으므로 isTerminal() 을 확인한다. */
@@ -173,6 +179,19 @@ public final class Main {
     }
 
     private static void usage() {
+        if (Lang.en()) {
+            System.out.println("""
+                java -jar LGTM.jar [--offline] [--plain] [--seed N] [--config path]
+                  --offline play with the pre-written applicants, without a local LLM
+                  --plain   print line by line instead of full screen (Scanner input)
+                  --seed N  fix the applicant mix from the tables, without model generation
+                  --config  settings file (default: lgtm.properties)
+                  --stub    play with built-in lines, without a model (for tests)
+                The local LLM is chosen with llm.api in lgtm.properties (auto, ollama, openai, offline).
+                The environment variables LGTM_LLM_API, LGTM_OLLAMA_URL, LGTM_MODEL, LGTM_OPENAI_URL, LGTM_OPENAI_MODEL override the file.
+                The language is chosen on the title screen (1 한국어, 2 English) and remembered in lgtm.lang.""");
+            return;
+        }
         System.out.println("""
             java -jar LGTM.jar [--offline] [--plain] [--seed N] [--config 경로]
               --offline 로컬 LLM 없이 미리 써 둔 지원자로 진행
@@ -181,6 +200,7 @@ public final class Main {
               --config  설정 파일 (기본: lgtm.properties)
               --stub    모델 없이 기본 대사로 진행 (검사용)
             로컬 LLM은 lgtm.properties 의 llm.api(auto, ollama, openai, offline)로 고릅니다.
-            환경 변수 LGTM_LLM_API, LGTM_OLLAMA_URL, LGTM_MODEL, LGTM_OPENAI_URL, LGTM_OPENAI_MODEL 이 설정 파일보다 우선합니다.""");
+            환경 변수 LGTM_LLM_API, LGTM_OLLAMA_URL, LGTM_MODEL, LGTM_OPENAI_URL, LGTM_OPENAI_MODEL 이 설정 파일보다 우선합니다.
+            언어는 타이틀에서 고르고(1 한국어, 2 English) lgtm.lang 에 적어 둡니다.""");
     }
 }

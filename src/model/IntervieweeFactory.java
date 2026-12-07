@@ -96,7 +96,7 @@ public final class IntervieweeFactory {
             int k = traps.get(r.nextInt(traps.size()));
             var p = out.get(k);
             var truth = AgeData.forGender(TruthData.byId(r.nextBoolean() ? "C16_MINOR_ID" : "C16_MINOR"), p.gender());
-            out.set(k, new Interviewee(p.code(), p.name(), AgeData.MINOR_CLAIMED, p.gender(), ResumeData.byId("A18_TEEN"),
+            out.set(k, new Interviewee(p.code(), p.name(), AgeData.minorClaimed(), p.gender(), ResumeData.byId("A18_TEEN"),
                 p.trait(), truth, p.quirkOrNull(), Role.TRAP, AgeData.MINOR_REAL));
         } else if (t == AgeTwist.ELDER) {
             int k = r.nextInt(out.size());

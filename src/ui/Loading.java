@@ -2,6 +2,7 @@ package ui;
 
 import java.util.ArrayList;
 import java.util.List;
+import model.Lang;
 
 /**
  * 지원자 서류를 기다리는 화면의 진행 막대. 사람마다 한 줄씩, 내려받기 막대처럼 그린다.
@@ -17,8 +18,11 @@ public record Loading(List<Item> items, long elapsedMs, long leftMs) {
     /** 다 받기 전에 한 사람 막대가 올라갈 수 있는 끝. */
     static final double CAP = 0.9;
     static final int BAR_MAX = 30, BAR_MIN = 6;
-    /** 막대를 뺀 한 줄의 폭: 들여쓰기 2 + "지원자 A  [" 11 + "]  " 3 + "받음  12.3초" 12. */
-    static final int LINE_REST = 28;
+    /**
+     * 막대를 뺀 한 줄의 폭. 한국어: 들여쓰기 2 + "지원자 A  [" 11 + "]  " 3 + "받음  12.3초" 12.
+     * 영어: 들여쓰기 2 + "Applicant A  [" 14 + "]  " 3 + "done  12.3s" 11.
+     */
+    static int lineRest() { return Lang.pick(28, 30); }
 
     /**
      * 자리마다 시작·끝 시각(아직이면 0)으로 진행 상태를 만든다.
@@ -58,20 +62,29 @@ public record Loading(List<Item> items, long elapsedMs, long leftMs) {
 
     /** 틀 안쪽 폭에 맞춘 막대 폭. 사람 줄이 접히지 않게 줄인다. */
     public static int barWidth(int inner) {
-        return Math.max(BAR_MIN, Math.min(BAR_MAX, inner - LINE_REST));
+        return Math.max(BAR_MIN, Math.min(BAR_MAX, inner - lineRest()));
     }
 
     /** 쪽 화면에 넣을 줄들. */
     public List<String> lines(int barWidth) {
         var out = new ArrayList<String>();
-        out.add(finished() ? "지원자 서류를 모두 받았습니다" : "지원자 서류를 받는 중입니다");
+        out.add(finished() ? Lang.t("지원자 서류를 모두 받았습니다", "All applicant files received")
+                           : Lang.t("지원자 서류를 받는 중입니다", "Receiving applicant files"));
         out.add("");
-        for (Item it : items) out.add("지원자 " + it.code() + "  [" + bar(it, barWidth) + "]  " + label(it));
+        for (Item it : items) out.add(Lang.t("지원자 ", "Applicant ") + it.code() + "  [" + bar(it, barWidth) + "]  " + label(it));
         out.add("");
-        var tail = new StringBuilder().append(received()).append('/').append(items.size()).append("명 받음   경과 ")
-            .append(elapsedMs / 1000).append("초");
-        if (!finished()) tail.append(", 약 ").append((leftMs + 999) / 1000).append("초 남음");
-        out.add(tail.toString());
+        long sec = elapsedMs / 1000, left = (leftMs + 999) / 1000;
+        if (Lang.en()) {
+            var tail = new StringBuilder().append(received()).append('/').append(items.size()).append(" received   ")
+                .append(sec).append("s elapsed");
+            if (!finished()) tail.append(", about ").append(left).append("s left");
+            out.add(tail.toString());
+        } else {
+            var tail = new StringBuilder().append(received()).append('/').append(items.size()).append("명 받음   경과 ")
+                .append(sec).append("초");
+            if (!finished()) tail.append(", 약 ").append(left).append("초 남음");
+            out.add(tail.toString());
+        }
         return out;
     }
 
@@ -88,9 +101,11 @@ public record Loading(List<Item> items, long elapsedMs, long leftMs) {
 
     private static String label(Item it) {
         return switch (it.state()) {
-            case DONE -> it.tookMs() > 0 ? String.format(java.util.Locale.ROOT, "받음  %.1f초", it.tookMs() / 1000.0) : "받음";
-            case WORKING -> "받는 중";
-            case WAITING -> "대기 중";
+            case DONE -> it.tookMs() > 0
+                ? String.format(java.util.Locale.ROOT, Lang.t("받음  %.1f초", "done  %.1fs"), it.tookMs() / 1000.0)
+                : Lang.t("받음", "done");
+            case WORKING -> Lang.t("받는 중", "working");
+            case WAITING -> Lang.t("대기 중", "waiting");
         };
     }
 }

@@ -154,6 +154,13 @@ final class Casting {
         return List.copyOf(out);
     }
 
+    /** 이 준비를 버린다(타이틀에서 언어를 바꿨을 때). 뒤에서 쓰던 지원자는 쓰지 않는다. */
+    void cancel() {
+        closedMs = System.currentTimeMillis();
+        closed = true;
+        if (worker != null && worker.isAlive()) worker.interrupt();
+    }
+
     int number() { return number; }
     Scenario scenario() { return scenario; }
     int size() { return table.size(); }

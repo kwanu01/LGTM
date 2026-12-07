@@ -1,5 +1,6 @@
 package core;
 
+import model.Lang;
 import ai.AttitudeState;
 import data.IncidentData;
 import java.util.List;
@@ -78,7 +79,7 @@ public final class Selection {
     private static List<String> legalReasons(InterviewSession hired, boolean refused, Incident incident) {
         if (refused) return List.of();
         var out = new java.util.ArrayList<String>();
-        if (hired.who().minor()) out.add("나이를 속인 미성년자 채용");
+        if (hired.who().minor()) out.add(Lang.t("나이를 속인 미성년자 채용", "Hired a minor who lied about their age"));
         if (incident != null && incident.legal()) out.add(incident.label());
         return List.copyOf(out);
     }
@@ -111,6 +112,10 @@ public final class Selection {
     /** LLM 한 줄 평에 넘길 사실 3개. 누구의 일인지 붙여야 모델이 탈락자 근황을 채용자 일로 섞지 않는다. */
     public List<String> facts(List<String> hireLines, String rejectedNote) {
         String name = hired.who().name();
+        if (Lang.en())
+            return List.of("Hired: " + name + (refused ? " (declined the offer)" : ""),
+                "Hired " + name + ": " + (hireLines.isEmpty() ? "nothing notable" : hireLines.get(Math.min(1, hireLines.size() - 1))),
+                rejectedNote.isBlank() ? "Rejected applicants: no news" : "Rejected applicant " + rejectedNote);
         String who = "채용자 " + name + (refused ? " (입사 거절)" : "");
         String event = "채용자 " + name + ": "
             + (hireLines.isEmpty() ? "특이사항 없음" : hireLines.get(Math.min(1, hireLines.size() - 1)));

@@ -6,7 +6,8 @@ import java.util.List;
 public record Resume(String id, String slot1Career, String slot2Skill, String slot3Pitch, int minAge, int maxAge) {
     public List<String> lines() { return List.of(slot1Career, slot2Skill, slot3Pitch); }
 
+    /** 이력서 줄에 이 말이 있는가. 영어판은 낱말 경계를 본다(Lang.has). */
     public boolean mentions(String word) {
-        return lines().stream().anyMatch(line -> line.contains(word));
+        return lines().stream().anyMatch(line -> Lang.en() ? Lang.has(line, word) : line.contains(word));
     }
 }

@@ -8,6 +8,7 @@ import java.util.Optional;
 import java.util.Random;
 import model.Incident;
 import model.Interviewee;
+import model.Lang;
 import model.Role;
 import model.Scenario;
 
@@ -91,12 +92,15 @@ public final class IncidentData {
             good("삭제 목록에 섞여 들어간 무관한 시민 기록 12건을 찾아내 지우지 않고 되돌린다."),
             slip("정제 작업 로그 저장을 잊어 한 구간을 다시 돌린다."))));
 
+    /** 지금 언어의 일터 사건 표(영어판은 IncidentDataEn). 배경·역할·순서가 같아 두 언어에서 같은 사건을 고른다. */
+    public static Map<String, List<Incident>> byScenario() { return Lang.en() ? IncidentDataEn.BY_SCENARIO : BY_SCENARIO; }
+
     /**
      * 채용자가 겪는 일터 사건. INCIDENT_CHANCE 확률로 역할에 맞는 사건 하나, 아니면 empty.
      * 이름·배경·판 번호로 정하므로 같은 채용은 늘 같다. 등급과 이야기가 같은 사건을 본다.
      */
     public static Optional<Incident> pick(Interviewee who, Scenario s, int roundNo) {
-        var list = BY_SCENARIO.get(s.id());
+        var list = byScenario().get(s.id());
         if (list == null) return Optional.empty();
         var r = new Random(Objects.hash(who.name(), s.id(), roundNo, "incident"));
         if (r.nextDouble() >= GameConfig.INCIDENT_CHANCE) return Optional.empty();

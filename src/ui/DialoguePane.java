@@ -2,6 +2,7 @@ package ui;
 
 import java.util.ArrayList;
 import java.util.List;
+import model.Lang;
 
 /** 대화창: 지문·발화·안내를 쌓고, 화면에는 마지막 N줄만 보인다. */
 final class DialoguePane {
@@ -13,7 +14,9 @@ final class DialoguePane {
     record Line(String text, Style style) {}
 
     static final int LABEL = 10;
-    static final String PLAYER_LABEL = "면접관 >";
+
+    /** 면접관(플레이어) 줄의 머리. */
+    static String playerLabel() { return Lang.t("면접관 >", "You >"); }
     private static final int KEEP = 200;
 
     private final List<Entry> entries = new ArrayList<>();
@@ -37,7 +40,7 @@ final class DialoguePane {
                 }
                 case NOTICE -> out.add(new Line("- " + e.text(), Style.DIM));
                 case APPLICANT, PLAYER -> {
-                    String label = e.kind() == Kind.PLAYER ? PLAYER_LABEL : e.speaker();
+                    String label = e.kind() == Kind.PLAYER ? playerLabel() : e.speaker();
                     var wrapped = ConsoleCells.wrapDialogue(e.text(), body);
                     for (int i = 0; i < wrapped.size(); i++) {
                         String head = i == 0 ? padLabel(label) : " ".repeat(LABEL);

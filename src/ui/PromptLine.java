@@ -26,6 +26,6 @@ final class PromptLine {
 
     /** 면접관 줄은 대화창 이름표와 같은 폭으로 맞춰, 입력한 문장이 지원자 대사와 같은 칸에서 시작한다. */
     private String head() {
-        return DialoguePane.PLAYER_LABEL.equals(label) ? DialoguePane.padLabel(label) : label + " ";
+        return DialoguePane.playerLabel().equals(label) ? DialoguePane.padLabel(label) : label + " ";
     }
 }

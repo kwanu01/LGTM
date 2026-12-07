@@ -1,5 +1,6 @@
 package core;
 
+import model.Lang;
 import java.util.EnumMap;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -18,7 +19,9 @@ public final class RunStats {
 
     public String summary() {
         if (rounds == 0) return "";
-        return "채용 " + rounds + "회 (" + grades.entrySet().stream()
-            .map(e -> e.getKey() + " " + e.getValue()).collect(Collectors.joining(", ")) + ")";
+        String spread = grades.entrySet().stream()
+            .map(e -> e.getKey() + " " + e.getValue()).collect(Collectors.joining(", "));
+        return Lang.en() ? rounds + (rounds == 1 ? " hire (" : " hires (") + spread + ")"
+                               : "채용 " + rounds + "회 (" + spread + ")";
     }
 }

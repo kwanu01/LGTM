@@ -12,12 +12,15 @@ public final class Glyphs {
 
     private static final Pattern MIDDLE_DOT = Pattern.compile("\\s*[\\u00B7\\u2022\\u2219\\u22C5\\u30FB]\\s*");
     private static final Pattern DASH = Pattern.compile("\\s*[\\u2014\\u2015]+\\s*");
+    /** 줄 끝의 대시는 말이 끊긴 것이다("I'm ready to—"). 화면에는 말줄임표로 보인다. */
+    private static final Pattern END_DASH = Pattern.compile("\\s*[\\u2014\\u2015]+\\s*$");
 
     /** 폭이 확실한 문자만 남긴 문장. 모델 대사·데이터·입력 모두 이 길을 지난다. */
     public static String plain(String text) {
         if (text == null || text.isEmpty()) return text == null ? "" : text;
         String s = text.replace("…", "...").replace("‥", "..");
         s = MIDDLE_DOT.matcher(s).replaceAll(", ");
+        s = END_DASH.matcher(s).replaceAll("...");
         s = DASH.matcher(s).replaceAll(" - ");
         var b = new StringBuilder(s.length());
         s.codePoints().forEach(cp -> {

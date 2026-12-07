@@ -1,5 +1,6 @@
 package ai;
 
+import model.Lang;
 import core.GameConfig;
 import core.GameLog;
 import core.Grade;
@@ -111,7 +112,7 @@ public final class LocalLlmClient implements LlmClient {
         options.put("num_ctx", cfg.numCtx());
         options.put("num_predict", GameConfig.APPLICANT_PREDICT);
         var messages = List.of(Map.of("role", "user", "content", ApplicantWriter.prompt(s, skeleton, others)));
-        return ollama.body(messages, ApplicantWriter.SCHEMA, options);
+        return ollama.body(messages, ApplicantWriter.schemaNow(), options);
     }
 
     @Override
@@ -216,11 +217,14 @@ public final class LocalLlmClient implements LlmClient {
     }
 
     private void goOffline(LlmException e) {
+        String m = ollama.model(), n = ollama.name();
         if (!offline) notice = e.getCause() instanceof ChatApi.MissingModel
             ? (ollama instanceof Ollama
-                ? "이 PC에 " + ollama.model() + " 모델이 없어 기본 대사로 진행합니다. 설치: ollama pull " + ollama.model()
-                : ollama.name() + "에 " + ollama.model() + " 모델이 없어 기본 대사로 진행합니다.")
-            : ollama.name() + "에 연결하지 못해 기본 대사로 진행합니다.";
+                ? Lang.t("이 PC에 " + m + " 모델이 없어 기본 대사로 진행합니다. 설치: ollama pull " + m,
+                    "The " + m + " model isn't on this PC, so built-in lines are used. To install: ollama pull " + m)
+                : Lang.t(n + "에 " + m + " 모델이 없어 기본 대사로 진행합니다.",
+                    n + " doesn't have the " + m + " model, so built-in lines are used."))
+            : Lang.t(n + "에 연결하지 못해 기본 대사로 진행합니다.", "Couldn't connect to " + n + ", so built-in lines are used.");
         offline = true;
         GameLog.write("offline " + e.getMessage());
     }

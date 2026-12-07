@@ -90,6 +90,8 @@ public final class GameConfig {
     public static final double COMMENT_TEMPERATURE = 0.8;
     public static final int PLAYER_LINE_MAX = 200;
     public static final int REPLY_MAX = 120;
+    /** 영어 대사의 최대 길이. 한국어 60자 안팎(2문장)에 맞먹는 영어 30단어 안팎이 들어간다. */
+    public static final int REPLY_MAX_EN = 240;
 
     // 지원자 생성. 한 명에 프롬프트 약 880–960토큰 + 출력 약 400–490토큰, gemma4:12b 기준 약 5초(2026-12-06 실측).
     public static final double APPLICANT_TEMPERATURE = 0.9;

@@ -6,6 +6,7 @@ import io.InputSource;
 import java.io.PrintStream;
 import java.util.List;
 import java.util.Optional;
+import model.Lang;
 
 /**
  * 줄 단위 출력 (--plain, 파이프, 화면 제어가 안 되는 콘솔). Scanner 입력과 짝을 이룬다.
@@ -50,8 +51,8 @@ public final class PlainScreen implements Screen {
         if (got == shownReceived) return;
         if (shownReceived < 0) out.println();
         int all = progress.items().size();
-        out.println(progress.finished() ? "지원자 서류를 모두 받았습니다 (" + all + "/" + all + ")"
-                                        : "지원자 서류를 받는 중입니다 (" + got + "/" + all + ")");
+        out.println(progress.finished() ? Lang.t("지원자 서류를 모두 받았습니다", "All applicant files received") + " (" + all + "/" + all + ")"
+                                        : Lang.t("지원자 서류를 받는 중입니다", "Receiving applicant files") + " (" + got + "/" + all + ")");
         out.flush();
         shownReceived = progress.finished() ? -1 : got;
     }
@@ -63,8 +64,8 @@ public final class PlainScreen implements Screen {
         var s = session();
         var who = s.who();
         out.println();
-        out.println("── 지원자 " + who.code() + " / " + round.sessions().size() + "  " + who.name() + " " + who.age() + "세 ──");
-        out.println("이력서");
+        out.println("── " + Lang.t("지원자 ", "Applicant ") + who.code() + " / " + round.sessions().size() + "  " + who.nameAge() + " ──");
+        out.println(Lang.t("이력서", "Resume"));
         var resume = who.resume().lines();
         for (int i = 0; i < resume.size(); i++) out.println("  " + (i + 1) + ". " + Glyphs.plain(resume.get(i)));
         shownTurns = s.turnsLeft();
@@ -77,7 +78,7 @@ public final class PlainScreen implements Screen {
     public void stage(String text) { line("  " + text); }
 
     @Override
-    public void applicant(String text) { line(DialoguePane.padLabel(session().who().name()) + text); }
+    public void applicant(String text) { line(DialoguePane.padLabel(session().who().speaker()) + text); }
 
     @Override
     public void player(String text) {
@@ -86,7 +87,7 @@ public final class PlainScreen implements Screen {
             lastTyped = null;
             return;
         }
-        line(DialoguePane.padLabel(DialoguePane.PLAYER_LABEL) + text);
+        line(DialoguePane.padLabel(DialoguePane.playerLabel()) + text);
     }
 
     @Override
@@ -101,13 +102,13 @@ public final class PlainScreen implements Screen {
         var s = session();
         if (s.turnsLeft() == shownTurns) return;
         shownTurns = s.turnsLeft();
-        line(" ".repeat(DialoguePane.LABEL) + "남은 질문 " + s.turnsLeft());
+        line(" ".repeat(DialoguePane.LABEL) + Lang.t("남은 질문 ", "Questions left ") + s.turnsLeft());
     }
 
     @Override
     public Optional<String> ask(String label, InputSource in) {
         // 면접관 줄은 지원자 대사와 같은 칸에서 시작하도록 이름표 폭을 맞춘다.
-        var line = in.readLine(DialoguePane.PLAYER_LABEL.equals(label) ? DialoguePane.padLabel(label) : Glyphs.plain(label) + " ");
+        var line = in.readLine(DialoguePane.playerLabel().equals(label) ? DialoguePane.padLabel(label) : Glyphs.plain(label) + " ");
         if (echoInput) out.println(line.orElse(""));
         lastTyped = line.map(String::strip).orElse(null);
         return line;

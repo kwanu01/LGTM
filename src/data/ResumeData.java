@@ -1,16 +1,18 @@
 package data;
 
 import java.util.List;
+import model.Lang;
 import model.Resume;
 
 /**
  * 표면 이력서 (문서 02 §1). A1–A12 는 원문 그대로이고, A13–A17 은 숨은 진실의 주장(claim)이
  * 이력서에 실제로 적혀 있도록 같은 문체로 보충한 것이다. A18 은 나이를 속인 미성년자의 이력서다.
+ * 영어판의 같은 표는 ResumeDataEn 에 있다(같은 id·순서·나이 폭, A18 만 19세). ALL 은 읽을 때마다 지금 언어의 표를 보여 준다.
  */
 public final class ResumeData {
     private ResumeData() {}
 
-    public static final List<Resume> ALL = List.of(
+    private static final List<Resume> KO = List.of(
         new Resume("A1_AI", "경력 없음 · 4년제 졸업(경영)", "컴퓨터활용능력 1급 · SQLD · 정보처리기사 필기",
             "\"데이터로 말하는 사람이 되겠습니다.\"", 24, 29),
         new Resume("A2_BLOW", "前 스타트업 공동창업(6개월) · 前 컨설팅 인턴", "C++, Java, Python, Rust, Go",
@@ -45,9 +47,12 @@ public final class ResumeData {
             "\"오래 일하겠습니다.\"", 27, 35),
         new Resume("A17_COUNT", "고졸 · 물류센터 3년(계약직)", "지게차 운전기능사 · 1종 보통",
             "\"체력 하나는 자신 있습니다.\"", 30, 42),
-        // 나이를 속인 미성년자의 이력서. 적힌 나이는 20세다(AgeData.MINOR_CLAIMED).
+        // 나이를 속인 미성년자의 이력서. 적힌 나이는 20세다(AgeData.minorClaimed).
         new Resume("A18_TEEN", "편의점 아르바이트 1년 · 전단지 배포", "POS · 손님 응대 · 언제든 근무 가능",
             "\"뭐든 금방 배웁니다.\"", 20, 20));
+
+    /** 지금 언어의 이력서 표. */
+    public static final List<Resume> ALL = Lang.list(KO, ResumeDataEn.ALL);
 
     public static Resume byId(String id) {
         return ALL.stream().filter(r -> r.id().equals(id)).findFirst()

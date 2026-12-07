@@ -3,6 +3,7 @@ package core;
 import java.util.List;
 import java.util.Objects;
 import java.util.Random;
+import model.Lang;
 import model.Tone;
 
 /**
@@ -22,22 +23,34 @@ public record WorkMetrics(int late, int mistakes, int praise, int complaints) {
     }
 
     public static List<String> labels(Tone tone) {
+        if (Lang.en())
+            return tone == Tone.SECRET ? List.of("Missed reports", "Breaches", "Missions done", "Warnings")
+                                       : List.of("Late", "Mistakes", "Praise", "Complaints");
         return tone == Tone.SECRET ? List.of("보고 누락", "보안 위반", "임무 완수", "내부 경고")
                                    : List.of("지각", "실수", "칭찬", "불만");
     }
 
-    public static List<String> units(Tone tone) { return List.of("회", "건", "건", "건"); }
+    /** 값 뒤에 붙는 단위. 영어판은 숫자만 쓴다. */
+    public static List<String> units(Tone tone) {
+        return Lang.en() ? List.of("", "", "", "") : List.of("회", "건", "건", "건");
+    }
 
     public List<Integer> values() { return List.of(late, mistakes, praise, complaints); }
 
-    /** "지각 2회, 실수 5건, 칭찬 0건, 불만 3건". 이야기 프롬프트에 넣는다. */
+    /** "지각 2회, 실수 5건, 칭찬 0건, 불만 3건"(영어판 "late arrivals 2, mistakes 5, praise 0, complaints 3"). 이야기 프롬프트에 넣는다. */
     public String text(Tone tone) {
-        var labels = labels(tone);
+        var labels = Lang.en() ? promptLabelsEn(tone) : labels(tone);
         var units = units(tone);
         var values = values();
         var parts = new java.util.ArrayList<String>();
         for (int k = 0; k < labels.size(); k++) parts.add(labels.get(k) + " " + values.get(k) + units.get(k));
         return String.join(", ", parts);
+    }
+
+    /** 영어 프롬프트에 넣는 이름. 표의 짧은 이름보다 뜻을 분명히 쓴다. */
+    private static List<String> promptLabelsEn(Tone tone) {
+        return tone == Tone.SECRET ? List.of("missed reports", "security breaches", "missions completed", "internal warnings")
+                                   : List.of("late arrivals", "mistakes", "praise", "complaints");
     }
 
     /**

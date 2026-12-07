@@ -1,3 +1,5 @@
+English | [한국어](README.ko.md)
+
 # LGTM
 
 ```
@@ -8,152 +10,156 @@
 |_____|   |_____|     |_|     |__| |__|
 ```
 
-> 지원자는 모두 성실하고 열정이 넘칩니다. 이전 직장에서 매출도 크게 올렸습니다. 본인 말로는요.
+> Every applicant is hardworking and passionate. They all grew revenue at their last job, too. According to them.
 
-LGTM은 터미널에서 하는 면접 게임입니다. 당신은 면접관이고, 지원자는 세 명, 뽑을 사람은 한 명입니다. 선택지는 없습니다. 궁금한 걸 직접 쳐서 묻습니다. 한 명을 뽑으면 90일 뒤 회사가 보고서를 보내옵니다. 반품은 받지 않습니다.
+LGTM is an interview game you play in a terminal. You are the interviewer. There are three applicants and one opening. There are no answer choices: you type whatever you want to ask. Hire one, and 90 days later the company sends you a report. No returns.
 
-지원자의 이력서와 대답은 로컬 LLM이 그 자리에서 씁니다. 로컬 LLM이 없으면 미리 써 둔 지원자 234명이 대신 옵니다. 어느 쪽이든 이 자리에 누가 맞는지는 시작할 때 이미 정해져 있습니다. 알려 주지는 않습니다.
+A local LLM writes each applicant's resume and answers on the spot. Without a local LLM, 234 pre-written applicants come in instead. Either way, who is right for the job is decided before you start. Nobody tells you.
 
-![면접 화면](docs/interview.png)
+![Interview screen](docs/interview-en.png)
 
-## 받기
+## Download
 
-[Releases](https://github.com/kwanu01/LGTM/releases/latest)에서 하나를 받습니다.
+Get one from [Releases](https://github.com/kwanu01/LGTM/releases/latest).
 
-| 파일 | 돌아가는 곳 | 따로 필요한 것 |
+| File | Runs on | Also needs |
 | --- | --- | --- |
-| `LGTM-1.0.0-windows.zip` | Windows (64비트) | 없음. Java가 들어 있습니다 |
-| `LGTM-1.0.0-jar.zip` | Windows, Mac, Linux | Java 22 이상 |
+| `LGTM-1.1.0-windows.zip` | Windows (64-bit) | Nothing. Java is included |
+| `LGTM-1.1.0-jar.zip` | Windows, Mac, Linux | Java 22 or later |
 
-받아서 바로 하면 미리 써 둔 지원자가 옵니다. 같은 모델이 미리 써 둔 대사라 말은 그럴듯합니다. 다만 질문을 알아듣는 게 아니라 질문의 종류를 알아듣습니다. 예상하지 못한 걸 물으면 두루뭉술하게 답합니다. 사람도 그렇습니다.
+Play it right away and the pre-written applicants come in. Their lines were written in advance by the same model, so they sound convincing. They don't understand your question, though, only what kind of question it is. Ask something unexpected and you get a vague answer. People do that too.
 
-지원자가 그 자리에서 당신의 질문을 듣고 대답하게 하려면 로컬 LLM을 붙입니다.
+To have applicants hear your actual question and answer it, connect a local LLM.
 
-1. [Ollama](https://ollama.com)를 설치합니다.
-2. `ollama pull gemma4:12b`로 모델을 받습니다. 8GB쯤 되고, 그래픽 카드 메모리 12GB에서 한 턴에 1초쯤 걸립니다.
+1. Install [Ollama](https://ollama.com).
+2. Get the model with `ollama pull gemma4:12b`. It is about 8 GB, and a turn takes about a second on a 12 GB graphics card.
 
-LM Studio, llama.cpp 서버, Jan처럼 OpenAI 호환 API를 여는 프로그램도 됩니다. 모델을 올려 두고 서버를 켜 두면 게임이 알아서 찾습니다. 한국어를 잘하는 모델일수록 지원자도 말을 잘합니다. 못하는 모델이 쓴 지원자는 검사에 걸려 미리 써 둔 표의 지원자로 바뀝니다.
+Programs that serve an OpenAI-compatible API, such as LM Studio, the llama.cpp server or Jan, also work. Load a model, start the server, and the game finds it. The better the model writes, the better the applicants talk. Applicants written by a weak model fail the checks and are replaced by applicants from the built-in tables.
 
-## 실행
+## Run
 
-**Windows**: 압축을 풀고 `LGTM.bat`을 두 번 누릅니다. Ollama가 설치되어 있는데 꺼져 있으면 켜고 게임 창을 엽니다. 서명하지 않은 프로그램이라 "Windows의 PC 보호" 창이 뜰 수 있습니다. "추가 정보"를 누르고 "실행"을 고르세요. 확인되지 않은 걸 믿어 주는 건 여기까지입니다.
+**Windows**: unzip and double-click `LGTM.bat`. If Ollama is installed but not running, it starts Ollama and opens the game window. The program isn't signed, so a "Windows protected your PC" window may appear. Click "More info" and choose "Run anyway". That is as far as trusting something unverified goes here.
 
-**Mac, Linux**: 압축을 푼 폴더에서 실행합니다.
+**Mac, Linux**: run it from the unzipped folder.
 
 ```sh
 java -jar LGTM.jar
 ```
 
-| 옵션 | 뜻 |
+| Option | Meaning |
 | --- | --- |
-| `--offline` | 로컬 LLM이 있어도 미리 써 둔 지원자로 진행. 모델이 느린 PC용 |
-| `--plain` | 전체 화면 대신 줄 단위로 출력 |
-| `--seed N` | 모델 생성 없이 지원자 조합을 고정 |
-| `--config 경로` | 설정 파일 지정 (기본 `lgtm.properties`) |
+| `--offline` | Use the pre-written applicants even with a local LLM. For PCs where the model is slow |
+| `--plain` | Print line by line instead of full screen |
+| `--seed N` | Fix the applicant mix from the tables, without model generation |
+| `--config path` | Settings file (default `lgtm.properties`) |
 
-게임은 Ctrl+C로 끝냅니다. 어떤 LLM에 붙을지는 `lgtm.properties`에서 고릅니다.
+Press Ctrl+C to quit. Choose which LLM to use in `lgtm.properties`.
 
-| 설정 | 뜻 |
+| Setting | Meaning |
 | --- | --- |
-| `llm.api` | `auto`(기본, 켜져 있는 것을 찾음), `ollama`, `openai`, `offline` |
-| `ollama.model` | Ollama 모델. 기본 `gemma4:12b` |
-| `openai.url`, `openai.model` | OpenAI 호환 서버의 주소와 모델. 비워 두면 LM Studio(1234), llama.cpp(8080), Jan(1337)의 기본 주소를 찾아보고 서버가 알려 주는 첫 모델을 씁니다 |
-| `llm.timeout.ms` | 한 턴을 기다리는 시간. 기본 8초. 넘기면 지원자가 짧게 얼버무립니다 |
+| `llm.api` | `auto` (default, finds whatever is running), `ollama`, `openai`, `offline` |
+| `ollama.model` | The Ollama model. Default `gemma4:12b` |
+| `openai.url`, `openai.model` | Address and model of an OpenAI-compatible server. Leave them empty and the game tries the default addresses of LM Studio (1234), llama.cpp (8080) and Jan (1337) and uses the first model the server lists |
+| `llm.timeout.ms` | How long to wait for a turn. Default 8 seconds. Past that, the applicant mumbles something short |
 
-`auto`는 Ollama(설정한 모델이 있을 때), OpenAI 호환 서버 순서로 찾고, 둘 다 없으면 미리 써 둔 지원자로 갑니다. 같은 이름의 환경 변수(`LGTM_LLM_API`, `LGTM_MODEL`, `LGTM_OPENAI_URL`, `LGTM_OPENAI_MODEL` 등)가 설정 파일보다 앞섭니다.
+`auto` looks for Ollama (with the configured model) first, then an OpenAI-compatible server. If neither is there, the pre-written applicants come in. Environment variables of the same names (`LGTM_LLM_API`, `LGTM_MODEL`, `LGTM_OPENAI_URL`, `LGTM_OPENAI_MODEL` and so on) override the settings file.
 
-## 하는 법
+## How to play
 
-1. Enter를 누르면 이번에 뽑을 자리와 공고가 나옵니다. 편의점 야간부터 스타트업 백엔드까지 열세 곳입니다.
-2. 지원자 A, B, C가 차례로 들어옵니다. 질문은 문장으로 쓰고 Return으로 보냅니다. 한 사람에게 여섯 번까지 물을 수 있고, "수고하셨습니다"라고 하면 바로 내보냅니다.
-3. 세 사람을 다 보면 한 명을 고릅니다.
-4. 90일 보고서가 옵니다. 뽑은 사람의 근무 기록과 떨어진 두 사람의 근황, 등급이 나옵니다. 다음 페이지의 면접 복기에는 당신이 놓친 것이 정리되어 있습니다. 꽤 자세합니다.
+1. On the title screen, type `2` for English or `1` for Korean. The game remembers your choice in `lgtm.lang`. The first time, it follows your computer's language.
+2. Press Enter to see the opening and the job posting. There are thirteen workplaces, from a 24-hour convenience store to a startup backend team.
+3. Applicants A, B and C come in one at a time. Type your questions as sentences and press Return. You can ask each person up to six questions. Say "Thank you for your time" and they leave right away.
+4. When you have seen all three, hire one.
+5. The 90-day report arrives: the new hire's work record, what the other two are doing now, and a grade. The next page, the interview review, lists what you missed. In some detail.
 
-등급은 그 자리에 맞는 사람을 뽑았는지(65%)와 뽑은 사람이 탈 없이 다니는지(35%)로 매깁니다.
+The grade is based on whether you hired the right person for the job (65%) and whether they get through 90 days without trouble (35%).
 
-![90일 보고서](docs/report.png)
+![90-day report](docs/report-en.png)
 
-## 로딩 화면 팁
+## Loading screen tips
 
-- 숫자를 물어보세요. 부풀린 이력은 숫자 앞에서 말이 흐려집니다.
-- "저희 팀이"로 시작하는 대답에는 "그래서 본인은요?"라고 물어보세요.
-- 말수가 적은 지원자는 이력서에 다 안 적었을 수도 있습니다.
-- 결혼 계획, 고향, 부모님 직업은 묻지 마세요. 채용절차법 제4조의3입니다. 지원자도 알고 노동청도 압니다.
-- "가족 같은 회사"라고 말하는 건 괜찮습니다. 가족 관계를 묻는 건 안 됩니다.
-- 몰아붙여서 무너뜨린 채로 뽑으면 입사해서도 기억합니다.
+- Ask for numbers. An inflated resume goes vague in front of a number.
+- When an answer starts with "our team", ask "and what did you do?"
+- A quiet applicant may not have put everything on the resume.
+- Don't ask about marriage, kids, age, where they're from, religion or health. In many countries those questions can be grounds for a discrimination claim. The applicants know. So does HR.
+- Saying "we're like a family here" is fine. Asking whether they plan to start one isn't.
+- Asking "Are you 18 or older?" is fine. It's a job requirement, not small talk.
+- If you push someone until they break and then hire them, they remember it at work.
 
-## 안에서 벌어지는 일
+## What happens inside
 
-진실은 Java가 쥐고 있고, LLM은 연기만 합니다. LLM이 없으면 녹화해 둔 연기를 틉니다.
+Java holds the truth. The LLM only acts. Without an LLM, the game plays back a recorded performance.
 
-| 담당 | 하는 일 |
+| Who | Does what |
 | --- | --- |
-| Java | 지원자의 역할(부풀린 이력, 숨은 적임자, 무난한 지원자), 주장마다 참과 거짓, 나이, 성격. 질문 분류, 긴장도, 등급 |
-| LLM | 그 뼈대에 맞춰 이력서와 숨긴 사정을 쓰고, 질문마다 대사 한 줄(`{"state","line"}`)을 쓰고, 90일 이야기를 씀 |
+| Java | Each applicant's role (inflated resume, hidden fit, ordinary applicant), whether each claim is true, name, age and personality. Question classification, tension, the grade |
+| LLM | Writes the resume and the hidden story to fit that frame, writes one line per question (`{"state","line"}`), writes the 90-day story |
 
-LLM은 Ollama면 `/api/chat`, 그 밖의 서버면 OpenAI 호환 `/v1/chat/completions`로 부릅니다. 타이틀이 뜰 때 지원자 서류를 만들고(한 명에 5초쯤), 질문마다 한 번, 선발 뒤에 한 번 부릅니다. 답이 이상하면 Java가 검사해서 돌려보내고, 두 번 틀리면 미리 만들어 둔 표의 지원자가 대신 들어옵니다. 웬만한 회사 인사팀보다 깐깐합니다.
+The game calls Ollama at `/api/chat` and other servers at the OpenAI-compatible `/v1/chat/completions`. It writes the applicant files while the title screen is up (about 5 seconds each), then calls once per question and once after you hire. If an answer looks wrong, Java sends it back. Two wrong answers and an applicant from the built-in tables takes the seat. That is stricter than most HR departments.
 
-미리 써 둔 지원자 234명(배경 13곳, 역할마다 6명)은 같은 게임 코드로 만들었습니다. `tools/PackBuilder`가 지원자를 쓰고, 게임과 같은 대사 프롬프트로 주장마다, 태도마다, 자주 나오는 질문마다 대답을 받아 둡니다. 면접을 흉내 내서 90일 이야기도 두 갈래(면접에서 주장을 확인했을 때와 아닐 때) 써 둡니다. 게임 중에는 Java가 여느 때처럼 판정하고, 그 지시에 맞는 줄을 꺼냅니다. 로컬 LLM이 게임 중에 끊기면 다음 면접부터 이쪽으로 넘어갑니다.
+The 234 pre-written applicants per language (13 workplaces, 6 per role) were made with the same game code. `tools/PackBuilder` writes the applicants and, using the game's own dialogue prompt, records an answer for each claim, each attitude and each common question. It also plays out the interview to write the 90-day story two ways (claims checked in the interview, or not). During a game Java judges as usual and picks the line that matches its directive. If the local LLM drops out mid-game, the next interview switches over to these.
 
-면접 기법과 채용 관련 법은 모델에 학습시키지 않았습니다. Java의 지식 표(`InterviewKnowledge`)가 질문을 판별해 프롬프트에 한두 줄씩 넣습니다.
+Interview techniques and hiring law aren't trained into the model. A Java knowledge table (`InterviewKnowledge`) classifies each question and adds a line or two to the prompt. The Korean edition follows Korea's Fair Hiring Procedure Act. The English edition sets no country and flags five kinds of questions that can lead to discrimination in many places: marriage, children or pregnancy; age; origin or nationality; religion; and health, disability or looks.
 
-## 직접 빌드
+## Build it yourself
 
 ```sh
 sh build.sh            # Mac, Linux, Git Bash
 java -jar LGTM.jar
 ```
 
-Windows에서는 `LGTM.bat`이 `LGTM.jar`가 없을 때 먼저 빌드합니다. 미리 써 둔 지원자(`src/pack/applicants.json`)는 빌드할 때 jar 안에 들어갑니다. Java를 담은 Windows 배포본은 `jpackage`로 만듭니다.
+On Windows, `LGTM.bat` builds `LGTM.jar` first if it isn't there. The pre-written applicants (`src/pack/applicants.json` for Korean, `src/pack/applicants.en.json` for English) go into the jar at build time. The Windows release that includes Java is made with `jpackage`.
 
 ```sh
-jpackage --type app-image --name LGTM --input <LGTM.jar가 있는 폴더> \
+jpackage --type app-image --name LGTM --input <folder with LGTM.jar> \
   --main-jar LGTM.jar --main-class Main --win-console \
   --add-modules java.base,java.net.http \
   --java-options --enable-native-access=ALL-UNNAMED
 ```
 
-미리 써 둔 지원자를 새로 만들려면 Ollama를 켜 두고 돌립니다. RTX 5070 12GB에서 `gemma4:12b`로 세 시간 가까이 걸립니다. 끊겨도 다시 돌리면 이어서 만듭니다.
+To make new pre-written applicants, keep Ollama running and run the tool below. With `gemma4:12b` on an RTX 5070 12 GB it takes about three hours per language. If it stops, run it again and it picks up where it left off.
 
 ```sh
 javac --release 21 -encoding UTF-8 -sourcepath src -d /tmp/lgtm-tools tools/PackBuilder.java
-java -cp /tmp/lgtm-tools PackBuilder --out pack-work --per 6
-cp pack-work/applicants.json src/pack/applicants.json
+java -cp /tmp/lgtm-tools PackBuilder --out pack-work-en --per 6 --lang en
+cp pack-work-en/applicants.en.json src/pack/applicants.en.json
 ```
 
-검사:
+Leave out `--lang en` for Korean; the result is `applicants.json`.
+
+Checks:
 
 ```sh
 javac --release 21 -encoding UTF-8 -sourcepath src -d /tmp/lgtm-check tests/InterviewChecks.java
 java -cp /tmp/lgtm-check InterviewChecks
 ```
 
-검사 67개는 LLM 없이 돕니다. 모델이 필요한 항목은 임시 HTTP 서버로 가짜 Ollama와 가짜 OpenAI 호환 서버를 세워 확인합니다.
+The 75 checks run without an LLM. Where a model is needed, they stand up a fake Ollama and a fake OpenAI-compatible server on a temporary HTTP server.
 
-## 구조
+## Structure
 
-| 패키지 | 담당 |
+| Package | Handles |
 | --- | --- |
-| `model` | 지원자, 이력서, 숨은 진실, 배경 같은 불변 record와 지원자 조합 |
-| `data` | 배경 13곳, 이력서·성격·진실 표, 면접 지식(채용절차법의 위법 소지 질문), 90일 사건 |
-| `ai` | `LlmClient` 인터페이스와 구현(`LocalLlmClient`, `PackLlmClient`, `StubLlmClient`), Ollama·OpenAI 호환 API, 로컬 LLM 찾기 `LlmFinder`, 미리 써 둔 지원자 `Pack`, 발화 분류, 긴장 모델, 프롬프트와 응답 검사 |
-| `core` | 게임 진행 `GameEngine`, 면접 판정 `InterviewSession`, 등급 `Selection`, 설정 `GameConfig` |
-| `ui` | `Screen` 인터페이스와 구현, 서류 대기 화면, 인물 그림 |
-| `io` | 입력 `ScannerInputSource`, Windows 콘솔 준비, 보고서(`ReportRenderer`와 하위 클래스 2개), 면접 복기 |
+| `model` | Immutable records such as applicant, resume, hidden truth and workplace, the applicant mix, and the game language `Lang` |
+| `data` | The 13 workplaces, resume, personality and truth tables, interview knowledge (questions to avoid), 90-day events. English tables sit next to the Korean ones (`…En`) |
+| `ai` | The `LlmClient` interface and implementations (`LocalLlmClient`, `PackLlmClient`, `StubLlmClient`), the Ollama and OpenAI-compatible APIs, local LLM discovery `LlmFinder`, pre-written applicants `Pack`, question classification, the tension model, prompts and reply checks |
+| `core` | Game flow `GameEngine`, interview judging `InterviewSession`, grading `Selection`, settings `GameConfig` |
+| `ui` | The `Screen` interface and implementations, the waiting screen, portraits |
+| `io` | Input `ScannerInputSource`, Windows console setup, reports (`ReportRenderer` and two subclasses), interview review |
 
-## 알려진 문제
+## Known issues
 
-- Mac, Linux 터미널과 Windows Terminal에서는 아직 돌려 보지 못했습니다.
-- OpenAI 호환 서버는 Ollama의 `/v1` 주소와 가짜 서버로만 돌려 봤습니다. LM Studio, llama.cpp, Jan에서는 아직 확인하지 못했습니다.
-- 미리 써 둔 지원자는 질문의 종류(이력서의 주장, 급여, 근무 시간, 그만둔 이유, 위법 소지 질문 등)에 맞춰 대답을 고릅니다. 묶음에 없는 질문에는 엉뚱한 대답이 나올 수 있습니다.
-- 위법 소지 질문은 낱말로 잡아냅니다. 돌려 물으면 게임은 놓칩니다. 노동청은 안 놓칩니다.
-- 글자를 치다가 창 크기를 바꾸면 치던 글자가 화면에서 사라질 수 있습니다. Return을 누르면 입력은 그대로 들어갑니다.
-- 90일 이야기는 판마다 질이 다릅니다. 같은 모델이 쓰는데도 그렇습니다.
+- Not yet tried in Mac or Linux terminals, or in Windows Terminal.
+- OpenAI-compatible servers have only been tried through Ollama's `/v1` address and a fake server. LM Studio, llama.cpp and Jan haven't been checked yet.
+- Pre-written applicants pick an answer by the kind of question (a resume claim, pay, hours, why they left, a question to avoid, and so on). A question outside the set can get an odd answer.
+- Questions to avoid are caught by word lists. Ask around the edges and the game misses it. A lawyer wouldn't.
+- If you resize the window while typing, the text you were typing may vanish from the screen. Press Return and the input still goes through.
+- The 90-day story varies in quality from game to game, even from the same model.
 
-## 라이선스
+## License
 
 [MIT](LICENSE)
 
 ---
 
-<sub>이 게임에 나오는 지원자, 회사, 이력서는 모두 지어낸 것입니다. 이력서는 특히 그렇습니다. 실제 인물이나 회사와 비슷하다면 우연이거나, 그 회사의 문제입니다.</sub>
+<sub>All applicants, companies and resumes in this game are made up. Especially the resumes. Any resemblance to real people or companies is a coincidence, or that company's problem.</sub>

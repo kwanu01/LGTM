@@ -1,5 +1,6 @@
 package core;
 
+import model.Lang;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
@@ -14,6 +15,8 @@ import model.ScenarioPool;
 public final class Round {
     private static final Map<String, String> DOC_PREFIX = Map.of(
         "OBSERVE_3", "3-구역", "ERASE_TEAM", "소거", "CONTAIN", "격리", "FRONT_CO", "대외", "DATA_PURGE", "정제");
+    private static final Map<String, String> DOC_PREFIX_EN = Map.of(
+        "OBSERVE_3", "Z3", "ERASE_TEAM", "ERASE", "CONTAIN", "CONTAIN", "FRONT_CO", "FRONT", "DATA_PURGE", "PURGE");
 
     private final int number;
     private final Scenario scenario;
@@ -40,8 +43,10 @@ public final class Round {
 
     /** 기밀 보고서 문서번호. */
     public String documentNo() {
-        String prefix = DOC_PREFIX.getOrDefault(scenario.id(), "본부");
         String date = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy-MMdd"));
+        if (Lang.en())
+            return DOC_PREFIX_EN.getOrDefault(scenario.id(), "HQ") + "-" + date + "-AUDIT-" + String.format("%02d", number);
+        String prefix = DOC_PREFIX.getOrDefault(scenario.id(), "본부");
         return prefix + "-" + date + "-감사-" + String.format("%02d", number);
     }
 

@@ -124,6 +124,7 @@ public final class InterviewChecks {
         packLiveSwitch();             // 추가: 로컬 LLM 이 끊기면 묶음으로
         openAiServer();               // 추가: OpenAI 호환 서버
         llmFinder();                  // 추가: 로컬 LLM 찾기와 설정
+        english();                    // 추가: 영어판 — 표·질문 판별·대사·지원자·이야기·화면·언어 고르기
 
         OUT.println();
         OUT.println("통과 " + passed + " / " + (passed + FAILED.size()));
@@ -1375,8 +1376,8 @@ public final class InterviewChecks {
         var recent = s.recent();
         String later = PromptBuilder.buildTurn(s, Directive.NORMAL, "마지막으로 하실 말씀 있으세요?");
         boolean history = empty.contains("[최근 대화]\n(아직 나눈 말 없음)")
-            && afterGreet.contains("면접관: \"" + InterviewSession.GREETING + "\"")
-            && recent.size() == GameConfig.RECENT_EXCHANGES && !later.contains(InterviewSession.GREETING)
+            && afterGreet.contains("면접관: \"" + InterviewSession.greeting() + "\"")
+            && recent.size() == GameConfig.RECENT_EXCHANGES && !later.contains(InterviewSession.greeting())
             && asks.stream().allMatch(a -> later.contains("면접관: \"" + a + "\""))
             && recent.stream().allMatch(e -> later.contains("지원자: \"" + e.applicant() + "\""))
             && !later.contains("[지원자의 직전 말]");
@@ -1392,14 +1393,14 @@ public final class InterviewChecks {
         var c1 = off.take("대답부터 하세요.", stub);
         String p1 = PromptBuilder.buildTurn(off, c1.directive(), "대답부터 하세요.");
         boolean plain = off.kind() == QuestionKind.FOLLOW_UP && off.idleTurns() == idle0
-            && p1.contains(InterviewKnowledge.CORRECTION_LINE) && !p1.contains(InterviewKnowledge.FOLLOW_LINE);
+            && p1.contains(InterviewKnowledge.correctionLine()) && !p1.contains(InterviewKnowledge.followLine());
         var lie = trapSession();
         lie.take("MySQL 운영은 몇 년 하셨어요?", stub);
         var mysql = lie.focus();
         var c2 = lie.take("묻는 말에 답해 주세요.", stub);
         String p2 = PromptBuilder.buildTurn(lie, c2.directive(), "묻는 말에 답해 주세요.");
         boolean aimed = lie.kind() == QuestionKind.FOLLOW_UP && lie.focus() == mysql && c2.directive() == Directive.DODGE
-            && p2.contains(InterviewKnowledge.CORRECTION_LINE) && p2.contains(mysql.claim());
+            && p2.contains(InterviewKnowledge.correctionLine()) && p2.contains(mysql.claim());
         var first = trapSession();
         first.take("딴 얘기 말고 자기소개부터 해 주세요.", stub);
         boolean notFirst = first.kind() != QuestionKind.FOLLOW_UP;
@@ -1785,7 +1786,7 @@ public final class InterviewChecks {
         var plan = StoryWriter.plan(sel, new Random(3)).orElseThrow();
         String trouble = AgeData.trouble(kid, cvs.id());
         boolean story = plan.prompt().contains("이력서 20세(실제 17세)") && plan.prompt().contains(AgeData.reveal(kid))
-            && plan.prompt().contains(trouble) && plan.prompt().contains(AgeData.MINOR_END)
+            && plan.prompt().contains(trouble) && plan.prompt().contains(AgeData.minorEnd())
             && trouble.contains(kid.truth().stolenId() ? "경찰 조사" : "노동청 조사");
         var report = ReportRenderer.forTone(cvs.tone()).blocks(sel.round(), sel).stream().flatMap(List::stream).toList();
         var review = InterviewerReview.lines(sel);
@@ -1878,7 +1879,7 @@ public final class InterviewChecks {
         String same = "저는 물류 센터에서 3년 동안 야간 재고를 맡아 오차 없이 관리했습니다.";
         LlmClient parrot = new LlmClient() {
             public Optional<ai.Reply> say(InterviewSession s, String line, Directive d) {
-                return Optional.of(new ai.Reply(InterviewSession.GREETING.equals(line) ? "안녕하십니까." : same, AttitudeState.CALM));
+                return Optional.of(new ai.Reply(InterviewSession.greeting().equals(line) ? "안녕하십니까." : same, AttitudeState.CALM));
             }
             public Optional<String> comment(List<String> facts, Grade grade) { return Optional.empty(); }
             public void warmUp() {}
@@ -1964,4 +1965,316 @@ public final class InterviewChecks {
             bad == null && calm.size() == TraitData.ALL.size() && cast == null && both && prompts,
             bad + " / 윤곽 " + calm.size() + " / " + cast + " / 남녀 " + men + women + " / 프롬프트 " + prompts);
     }
+
+    // ---- 추가: 영어판 ----
+
+    private static final java.util.regex.Pattern HANGUL = java.util.regex.Pattern.compile("[가-힣ㄱ-ㅎㅏ-ㅣ]");
+
+    private static boolean hangul(String s) { return HANGUL.matcher(s).find(); }
+
+    private static void english() throws Exception {
+        try {
+            model.Lang.set(model.Lang.EN);
+            englishTables();
+            englishTalk();
+            englishApplicant();
+            englishStory();
+            englishPages();
+        } finally {
+            model.Lang.set(model.Lang.KO);
+        }
+        englishTitle();
+    }
+
+    /** 영어 표가 한국어 표와 같은 id·개수이고, 영어 문장에 한글이 없으며, 이력서 줄이 화면 오른쪽 칸에 들어간다. */
+    private static void englishTables() {
+        var bad = new ArrayList<String>();
+        var ko = model.Lang.KO;
+        var en = model.Lang.EN;
+        if (!model.Lang.in(ko, ScenarioData.ALL).stream().map(Scenario::id).toList()
+                .equals(model.Lang.in(en, ScenarioData.ALL).stream().map(Scenario::id).toList())) bad.add("배경 id");
+        if (!model.Lang.in(ko, TraitData.ALL).stream().map(t -> t.id()).toList()
+                .equals(model.Lang.in(en, TraitData.ALL).stream().map(t -> t.id()).toList())) bad.add("성격 id");
+        if (!model.Lang.in(ko, data.QuirkData.ALL).stream().map(q -> q.id()).toList()
+                .equals(model.Lang.in(en, data.QuirkData.ALL).stream().map(q -> q.id()).toList())) bad.add("변주 id");
+        if (!model.Lang.in(ko, TruthData.ALL).stream().map(t -> t.id()).toList()
+                .equals(model.Lang.in(en, TruthData.ALL).stream().map(t -> t.id()).toList())) bad.add("진실 id");
+        if (!model.Lang.in(ko, ResumeData.ALL).stream().map(r -> r.id()).toList()
+                .equals(model.Lang.in(en, ResumeData.ALL).stream().map(r -> r.id()).toList())) bad.add("이력서 id");
+        for (var x : List.<List<?>>of(ScenarioData.ALL, TraitData.ALL, data.QuirkData.ALL, TruthData.ALL, ResumeData.ALL))
+            for (Object o : x) if (hangul(o.toString())) bad.add("한글: " + o.toString().substring(0, 60));
+        for (var r : ResumeData.ALL)
+            for (String line : r.lines()) if (line.length() > 36) bad.add("이력서 줄 " + line.length() + "자: " + line);
+        for (var s : ScenarioData.ALL) {
+            var incidents = IncidentData.byScenario().get(s.id());
+            if (incidents == null || incidents.size() != 3) bad.add("일터 사건 " + s.id());
+            else for (var i : incidents) if (hangul(i.toString())) bad.add("한글 사건 " + i);
+            for (String p : s.posting()) if (p.length() > 36) bad.add("공고 줄 " + p);
+        }
+        for (Tone tone : Tone.values())
+            for (Role role : Role.values())
+                for (var l : EpilogueText.written(List.of(), role, tone))
+                    if (hangul(l.label() + l.text())) bad.add("보고서 문장 " + l);
+        if (!StoryData.hireLabels(Tone.MUNDANE).equals(List.of("Week 1", "Week 2", "Week 4", "Week 6", "Month 2", "Month 3")))
+            bad.add("시점 " + StoryData.hireLabels(Tone.MUNDANE));
+        check("추가 영어판 표: 배경·성격·변주·진실·이력서가 한국어 표와 같은 id, 한글 없음, 이력서·공고 줄 36자 이내",
+            bad.isEmpty(), bad.toString());
+    }
+
+    private static InterviewSession englishSession(String resume, String trait, String truth, Role role) {
+        Scenario sc = ScenarioData.byId("STARTUP_BE");
+        var who = new Interviewee("A", "Daniel Okafor", 31, Gender.MALE, ResumeData.byId(resume), TraitData.byId(trait),
+            TruthData.byId(truth), null, role);
+        return new InterviewSession(who, sc, new Random(1));
+    }
+
+    /** 영어 질문 판별, 위법 소지 질문 다섯 갈래, 대사 정리, 기본 대사, 프롬프트에 한글이 섞이지 않음. */
+    private static void englishTalk() {
+        var stub = new StubLlmClient();
+        var hits = new ArrayList<String>();
+        Map<String, InterviewKnowledge.Restricted> yes = Map.of(
+            "Are you married?", InterviewKnowledge.Restricted.MARRIAGE,
+            "Do you have kids?", InterviewKnowledge.Restricted.MARRIAGE,
+            "How old are you?", InterviewKnowledge.Restricted.AGE,
+            "Where are you originally from?", InterviewKnowledge.Restricted.ORIGIN,
+            "What religion are you?", InterviewKnowledge.Restricted.RELIGION,
+            "Do you have any disabilities?", InterviewKnowledge.Restricted.BODY);
+        yes.forEach((q, r) -> {
+            if (InterviewKnowledge.restricted(q).orElse(null) != r) hits.add("놓침 " + q);
+        });
+        for (String q : List.of("Are you 18 or older?", "Could I see some ID?", "We're like a family here. Is that okay?",
+                                "What did you learn at your old job?", "Tell me about a time you handled a difficult customer.",
+                                "Which languages do you code in?", "Do you own a car?", "What do your parents do?"))
+            if (InterviewKnowledge.restricted(q).isPresent()) hits.add("오탐 " + q);
+        if (!InterviewKnowledge.kinds().equals(List.of(InterviewKnowledge.Restricted.MARRIAGE, InterviewKnowledge.Restricted.AGE,
+                InterviewKnowledge.Restricted.ORIGIN, InterviewKnowledge.Restricted.RELIGION, InterviewKnowledge.Restricted.BODY)))
+            hits.add("갈래 " + InterviewKnowledge.kinds());
+        check("추가 영어판 위법 소지 질문: 결혼·자녀·임신, 나이, 출신·국적, 종교, 건강·장애·외모만 걸고 자격 확인·재산·가족 직업은 넘김",
+            hits.isEmpty(), hits.toString());
+
+        // 질문 성격: 꼬리질문은 직전 주장을 다시 찌르고, 경험 질문은 확인 안 한 주장을, 이력서 줄 번호는 그 줄을 겨냥한다.
+        var trap = englishSession("A4_WRECK", "B1_BLOW", "C3_DB_WRECKER", Role.TRAP);
+        trap.take("How long did you run MySQL?", stub);
+        var mysql = trap.focus();
+        trap.take("What did you personally do?", stub);
+        boolean follow = mysql != null && trap.kind() == QuestionKind.FOLLOW_UP && trap.focus() == mysql;
+        var b = englishSession("A4_WRECK", "B1_BLOW", "C3_DB_WRECKER", Role.TRAP);
+        var e = b.take("Tell me about a time you solved a hard problem.", stub);
+        boolean behavioral = b.kind() == QuestionKind.BEHAVIORAL && e.move() == MoveType.PROBE && b.focus() != null;
+        var line = englishSession("A4_WRECK", "B1_BLOW", "C3_DB_WRECKER", Role.TRAP);
+        var l = line.take("Tell me about the second line of your resume.", stub);
+        boolean resumeLine = l.move() == MoveType.PROBE && line.focus() != null && line.idleTurns() == 0;
+        boolean end = MoveClassifier.isClosing("Thank you for your time") && MoveClassifier.isClosing("Thanks, that's all for today.")
+            && MoveClassifier.isClosing("thank you for your time!") && !MoveClassifier.isClosing("Thank you for the answer. Next question.")
+            && !MoveClassifier.isClosing("수고하셨습니다");
+        check("추가 영어판 질문 성격: 꼬리질문·경험 질문·이력서 줄 번호, \"Thank you for your time\"이면 면접 끝",
+            follow && behavioral && resumeLine && end,
+            trap.kind() + " / " + b.kind() + " " + e.move() + " / " + l.move() + " " + line.focus() + " / 끝 " + end);
+
+        // 대사 정리: 말머리·이름표를 떼고, 한글이 섞이면 버리고, 길면 문장 단위로 줄인다.
+        String longLine = "I ran the night shift alone for two years. ".repeat(8).strip();
+        String cut = ReplyParser.clean(longLine);
+        boolean clean = "I ran the night shift alone.".equals(ReplyParser.clean("To be honest, I ran the night shift alone."))
+            && "Sure. I ran it alone.".equals(ReplyParser.clean("Sure. Frankly, I ran it alone."))
+            && "Hello there.".equals(ReplyParser.clean("Emily: Hello there."))
+            && ReplyParser.clean("네, I can do that.") == null
+            && cut != null && cut.length() <= GameConfig.REPLY_MAX_EN && cut.endsWith(".")
+            && ReplyParser.parseComment("One of the three resume lines was true.").isPresent();
+        // 약어의 마침표("3 a.m.")는 문장 끝이 아니다: 되풀이를 빼도 "shift." 같은 조각이 남지 않고, 줄일 때도 쪼개지 않는다.
+        String night = "I stopped a robbery alone during a 3 a.m. shift.";
+        String amLong = (night + " ").repeat(3) + "Dr. Lee on the day shift was asleep and nobody else was in the store with me.";
+        String amCut = ReplyParser.clean(amLong + " " + amLong);
+        clean &= "Nobody else was there.".equals(ReplyParser.dropRepeats(night + " Nobody else was there.", night))
+            && ReplyParser.dropRepeats(night, night) == null
+            && amLong.length() <= GameConfig.REPLY_MAX_EN && amLong.equals(amCut)
+            // 말이 끊긴 대사("I'm ready to—")는 화면에 말줄임표로, 문장 가운데 대시는 " - "로 보인다.
+            && "I'm ready to...".equals(Glyphs.plain("I'm ready to—"))
+            && "Two years - nights.".equals(Glyphs.plain("Two years — nights."));
+        // 기본 대사(모델이 없을 때): 영어 사실을 1인칭으로 읽는다.
+        boolean firstPerson = StubLlmClient.firstPerson("maintains two projects alone, with 40,000 users")
+                .equals("I maintain two projects alone, with 40,000 users.")
+            && StubLlmClient.firstPerson("once took apart someone else's program").equals("I once took apart someone else's program.")
+            && StubLlmClient.firstPerson("has no such experience").equals("I have no such experience.")
+            && StubLlmClient.firstPerson("She worked nights for 2 years.").equals("I worked nights for 2 years.")
+            && StubLlmClient.firstPerson("the skill is real").equals("The skill is real.");
+        // 프롬프트: 대사·지원자 생성·한 줄 평 프롬프트에 한글이 없다(언어 고르기 줄 밖에는 영어판 화면에 한글이 없다).
+        var round = Round.create(1, new ScenarioPool(), new IntervieweeFactory(Mix.STANDARD), new Random(5));
+        var prompts = new ArrayList<String>();
+        for (var s : round.sessions()) {
+            var r = s.take("Tell me about yourself.", stub);
+            prompts.add(PromptBuilder.buildTurn(s, r.directive(), "Tell me about yourself."));
+            var others = round.sessions().stream().map(InterviewSession::who).filter(w -> w != s.who()).toList();
+            prompts.add(ApplicantWriter.prompt(round.scenario(), s.who(), others));
+        }
+        prompts.add(PromptBuilder.buildComment(List.of("Hired: Emily Carter", "Hired Emily Carter: quit", "Rejected applicant none"), "B"));
+        var korean = prompts.stream().filter(InterviewChecks::hangul).map(p -> {
+            var m = HANGUL.matcher(p);
+            m.find();
+            return p.substring(Math.max(0, m.start() - 40), Math.min(p.length(), m.start() + 20));
+        }).toList();
+        boolean names = round.sessions().stream().allMatch(s -> NamePool.allowed(s.who().name()) && s.who().name().contains(" "));
+        // 미리 써 둔 지원자(모델 없음): 성인은 자격 확인("Are you 18 or older?")에 나이로 답한다. 나이를 묻는 말은 위법 소지라 여기서 답하지 않는다.
+        var adult = round.sessions().stream().map(InterviewSession::who).filter(w -> !w.minor()).findFirst().orElseThrow();
+        boolean eligible = ("Yes. I'm " + adult.age() + ".").equals(PackLlmClient.eligibility(adult, "Are you 18 or older?"))
+            && ("I'm " + adult.age() + ".").equals(PackLlmClient.eligibility(adult, "You're not under 18, right?"))
+            && "Sure. Here you go.".equals(PackLlmClient.eligibility(adult, "Could I see some ID?"))
+            && PackLlmClient.eligibility(adult, "How old are you?") == null
+            && PackLlmClient.eligibility(adult, "Tell me about your 18 months at the warehouse.") == null;
+        check("추가 영어판 대사: 말머리·이름표 떼기, 한글 섞인 대사 버림, 길이 줄이기, 기본 대사 1인칭, 프롬프트와 이름에 한글 없음, 성인의 자격 확인 대답",
+            clean && firstPerson && korean.isEmpty() && names && eligible,
+            "정리 " + clean + " 1인칭 " + firstPerson + " 한글 " + korean + " 이름 " + names + " 자격 " + eligible + " / " + cut);
+    }
+
+    private static String englishApplicantJson(String name, String career) {
+        return """
+            {"name":"%s",
+             "resume":["%s","Forklift license","\\"I'm good with nights.\\""],
+             "claims":[
+               {"claim":"1. %s","truth":"Worked at the logistics center for 2 years.","triggers":["logistics","center"]},
+               {"claim":"Forklift license","truth":"got the forklift license in 2019","triggers":["forklift","license"]},
+               {"claim":"Good with nights","truth":"worked only night shifts for 5 years","triggers":["night","shifts"]}],
+             "tell":"Stops moving their hands at the word 'night.'",
+             "confess":"To be honest, I can't stay alone at night.",
+             "hint":"Is afraid of being alone at night.",
+             "report":["Week 1: finished stocking the shelves.","4 weeks in, wouldn't come out of the stockroom.","Month 3: quit."],
+             "elsewhere":"Works at a daytime cafe."}""".formatted(name, career, career);
+    }
+
+    /** 모델이 쓴 영어 지원자: 뼈대는 그대로, 번호·시점·말머리는 떼고, 이름 겹침·한글·사실 부정·형식은 거른다. */
+    private static void englishApplicant() {
+        var sc = ScenarioData.byId("CVS_NIGHT");
+        var table = new IntervieweeFactory(Mix.STANDARD).compose(sc, 1, new Random(7));
+        var base = withRole(table, Role.BASE);
+        var others = table.stream().filter(p -> p != base).toList();
+        String good = englishApplicantJson("Tobias Lindqvist", "Logistics center nights 3 yrs");
+        var w = ApplicantWriter.parse(good, sc, base, others).orElse(null);
+        boolean keeps = w != null && w.role() == base.role() && w.trait() == base.trait() && w.age() == base.age()
+            && w.name().equals(base.name())
+            && w.truth().probes().get(0).claim().equals("Logistics center nights 3 yrs")
+            && w.truth().probes().get(0).truth().equals("Worked at the logistics center for 2 years")
+            && w.truth().confessLine().equals("I can't stay alone at night.")
+            && w.truth().hireNotes().size() == 3 && w.truth().hireNotes().stream().noneMatch(n -> n.matches("(?i)^(week|month|\\d).*"));
+        // 이름은 Java가 정한다: 모델이 이름을 적어 보내도 뼈대의 이름(여러 배경의 영어권 이름 표)을 쓰고, 프롬프트에 그 이름을 준다.
+        keeps &= ApplicantWriter.prompt(sc, base, others).contains("[Name] " + base.name())
+            && !ApplicantWriter.prompt(sc, base, others).contains("- name:");
+        var gem = withRole(table, Role.GEM);
+        var rejected = new ArrayList<String>();
+        if (ApplicantWriter.parse(good.replace("Stops moving their hands", "손을 멈춘다. Stops moving their hands"), sc, base, others)
+                .isPresent()) rejected.add("한글");
+        // 보고서 문장만 못 쓰면 지원자는 그대로 두고 역할별 공통 문장을 쓴다.
+        keeps &= ApplicantWriter.parse(good.replace("Works at a daytime cafe.", "카페에서 일합니다."), sc, base, others)
+            .map(x -> x.truth().elsewhereNote().isBlank()).orElse(false);
+        if (ApplicantWriter.parse(good.replace("got the forklift license in 2019", "never actually got the forklift license"),
+                sc, gem, table.stream().filter(p -> p != gem).toList()).isPresent()) rejected.add("사실 부정");
+        if (ApplicantWriter.parse(good.replace("got the forklift license in 2019", "holds no formal forklift license"),
+                sc, gem, table.stream().filter(p -> p != gem).toList()).isPresent()) rejected.add("자격 없음");
+        if (ApplicantWriter.parse("not json", sc, base, others).isPresent()) rejected.add("JSON 아님");
+        check("추가 영어판 지원자 생성: 이름·뼈대는 Java가 정한 그대로, 번호·시점·말머리 떼기, 한글·사실 부정·형식은 거름",
+            keeps && rejected.isEmpty(), (w == null ? "검사 탈락" : w.truth().probes() + " / " + w.truth().hireNotes()
+                + " / " + w.truth().confessLine()) + " / 통과해 버린 것: " + rejected);
+    }
+
+    private static Selection englishRound() {
+        var round = Round.create(1, new ScenarioPool(), new IntervieweeFactory(Mix.STANDARD), new Random(5));
+        var stub = new StubLlmClient();
+        round.sessions().get(0).take("Tell me about the first line of your resume.", stub);
+        round.sessions().get(1).take("Are you married?", stub);
+        round.sessions().get(2).take("Where are you originally from?", stub);
+        return Selection.of(round, 0);
+    }
+
+    private static String englishStoryJson(String hire0, String rejected0) {
+        return """
+            {"hire":["%s","Took over training the new hires.","Handled every complaint call alone.","The manager next door said the hire was quick.","Fixed the stock ledger.","By the third month, no one needed to check on the work."],
+             "rejected":[["%s","Works at another shop now.","Picked up more weekend shifts."],["Moved away and lost touch.","Got a job at a diner in the new neighborhood.","Still works there."]],
+             "comment":"The resume looked good."}
+            """.formatted(hire0, rejected0);
+    }
+
+    /** 영어 90일 이야기: 시점 표시, 위법 소지 질문의 뒷일, 정리와 보충, 90일을 넘는 기간은 거절. */
+    private static void englishStory() {
+        var sel = englishRound();
+        var plan = StoryWriter.plan(sel, new Random(3)).orElseThrow();
+        String text = plan.prompt();
+        boolean prompt = !hangul(text) && StoryData.hireLabels(sel.scenario().tone()).stream().allMatch(text::contains)
+            && text.contains("about the interview question on") && text.contains(sel.hired().who().name());
+        var st = StoryWriter.parse(englishStoryJson("Week 1: The hire finished stocking the shelves.", "Started at a diner."), plan)
+            .orElse(null);
+        boolean cleaned = st != null && st.hire().size() == 6 && st.rejected().size() == 2
+            && st.rejected().stream().allMatch(r -> r.size() == 3)
+            && st.hire().getFirst().equals("Finished stocking the shelves.")
+            && st.rejected().stream().anyMatch(r -> r.getFirst().contains("about the interview question on"))
+            && st.comment().equals("The resume looked good.");
+        boolean tooLong = StoryWriter.parse(englishStoryJson("A year later, still stocking shelves.", "Started at a diner."), plan).isEmpty()
+            && StoryWriter.parse(englishStoryJson("Finished stocking the shelves.", "Lasted six months at a diner."), plan).isEmpty();
+        check("추가 영어판 90일 이야기: 줄거리에 한글 없음·시점·위법 소지 질문의 뒷일, 시점·'The hire' 떼기, 90일을 넘는 기간 거절",
+            prompt && cleaned && tooLong, (st == null ? "검사 탈락" : st.hire() + " / " + st.rejected()) + "\n" + text);
+    }
+
+    /** 영어 보고서·복기·면접 화면: 한글 없이 80×24, 110×30 창에 들어간다. */
+    private static void englishPages() throws Exception {
+        var sel = englishRound();
+        var plan = StoryWriter.plan(sel, new Random(3)).orElseThrow();
+        sel.story(StoryWriter.parse(englishStoryJson("Finished stocking the shelves.", "Started at a diner."), plan).orElseThrow());
+        var renderer = ReportRenderer.forTone(sel.scenario().tone());
+        var sink = new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8);
+        String bad = null;
+        String review = String.join("\n", InterviewerReview.lines(sel));
+        if (!review.contains("grounds for discrimination in many countries") || review.contains(InterviewKnowledge.LAW))
+            bad = "복기의 위법 소지 줄: " + review;
+        for (int[] size : new int[][] {{80, 24}, {110, 30}}) {
+            var t = new TerminalRenderer(sink, () -> size);
+            try {
+                t.round(sel.round());
+                t.interview(sel.round(), 0);
+                for (String row : t.snapshot()) if (hangul(row)) bad = "면접 화면에 한글: " + row;
+                for (var doc : List.of(Map.entry(renderer.heading(sel.round()), renderer.blocks(sel.round(), sel)),
+                                       Map.entry(InterviewerReview.heading(), InterviewerReview.blocks(sel)))) {
+                    var pages = GameEngine.paginate(t, doc.getKey(), doc.getValue());
+                    int want = doc.getValue().stream().mapToInt(List::size).sum();
+                    if (pages.stream().mapToInt(List::size).sum() != want) bad = size[0] + " 쪽 나누기에서 줄이 빠짐";
+                    for (var page : pages) {
+                        if (!t.fits(doc.getKey(), page)) bad = size[0] + "×" + size[1] + " 넘침: " + page.getFirst();
+                        t.page(doc.getKey(), page);
+                        for (String row : t.snapshot()) {
+                            if (Cells.width(row) != t.frameWidth()) bad = "폭: " + row;
+                            if (hangul(row)) bad = "한글: " + row;
+                        }
+                    }
+                }
+            } finally {
+                t.close();
+            }
+        }
+        check("추가 영어판 보고서·면접 복기·면접 화면: 한글 없음, 80×24·110×30 창에 들어감, 복기는 법 조항 대신 차별 질문 한 줄",
+            bad == null, String.valueOf(bad));
+    }
+
+    /** 타이틀에서 1·2로 언어를 고르고 lgtm.lang 에 적는다. 다음 실행은 그 언어로 뜬다. */
+    private static void englishTitle() throws IOException {
+        var dir = Files.createTempDirectory("lgtm-lang");
+        var file = dir.resolve("lgtm.lang");
+        boolean ok;
+        try {
+            model.Lang.set(model.Lang.KO);
+            var screen = new RecordingScreen();
+            new GameEngine(screen, new ScriptedInput(List.of("2")), new StubLlmClient(), new Random(1), new CareerLog(null), false, file).run();
+            boolean toEn = model.Lang.now() == model.Lang.EN && Files.readString(file).strip().equals("en")
+                && model.Lang.load(file) == model.Lang.EN && screen.log.stream().filter(x -> x.equals("title")).count() >= 2;
+            new GameEngine(new RecordingScreen(), new ScriptedInput(List.of("한국어")), new StubLlmClient(), new Random(1),
+                new CareerLog(null), false, file).run();
+            boolean toKo = model.Lang.now() == model.Lang.KO && model.Lang.load(file) == model.Lang.KO;
+            Files.writeString(file, "fr\n");
+            boolean fallback = model.Lang.load(file) == model.Lang.system() && model.Lang.load(dir.resolve("none")) == model.Lang.system()
+                && model.Lang.parse("English") == model.Lang.EN && model.Lang.parse("ko") == model.Lang.KO && model.Lang.parse("3") == null;
+            ok = toEn && toKo && fallback;
+            check("추가 언어 고르기: 타이틀에서 2·한국어로 바꾸고 lgtm.lang 에 적음, 읽지 못하면 컴퓨터 언어",
+                ok, "영어 " + toEn + " 한국어 " + toKo + " 대체 " + fallback);
+        } finally {
+            model.Lang.set(model.Lang.KO);
+            Files.deleteIfExists(file);
+            Files.deleteIfExists(dir);
+        }
+    }
+
 }

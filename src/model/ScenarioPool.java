@@ -35,6 +35,7 @@ public final class ScenarioPool {
         if (fresh.isEmpty()) fresh = all.stream().filter(s -> !s.id().equals(lastId)).toList();
         Scenario chosen = fresh.get(r.nextInt(fresh.size()));
         lastId = chosen.id();
-        return chosen;
+        // 목록은 만들 때의 언어로 굳어 있으므로, 고른 배경을 지금 언어의 것으로 바꿔 낸다.
+        return ScenarioData.ALL.stream().filter(x -> x.id().equals(chosen.id())).findFirst().orElse(chosen);
     }
 }

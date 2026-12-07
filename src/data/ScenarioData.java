@@ -2,14 +2,15 @@ package data;
 
 import java.util.List;
 import java.util.Set;
+import model.Lang;
 import model.Scenario;
 import model.Tone;
 
-/** 배경 13종 (문서 01 §9-1). */
+/** 배경 13종 (문서 01 §9-1). 영어판은 ScenarioDataEn 이고, ALL 은 지금 언어의 목록을 보여 준다. */
 public final class ScenarioData {
     private ScenarioData() {}
 
-    public static final List<Scenario> ALL = List.of(
+    private static final List<Scenario> KO = List.of(
         s("CVS_NIGHT", Tone.MUNDANE, "24시 편의점", "야간 전담",
             List.of("야간 단독 근무", "POS·재고 관리", "분실물 책임"),
             "NIGHT_ALONE", "새벽 3시에 혼자 있어도 무너지지 않는 사람",
@@ -62,6 +63,8 @@ public final class ScenarioData {
             List.of("집중력", "재택 가능", "서명"),
             "NOT_COUNT", "4만 장을 세지 않고 넘기는 사람",
             "모니터마다 같은 얼굴이 조금씩 다르게 떠 있다.", "감독관"));
+
+    public static final List<Scenario> ALL = Lang.list(KO, ScenarioDataEn.ALL);
 
     private static Scenario s(String id, Tone tone, String org, String role, List<String> posting, String need,
                               String needText, String room, String interviewer) {

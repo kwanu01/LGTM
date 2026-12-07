@@ -27,6 +27,7 @@ import java.util.Random;
 import model.HiddenTruth;
 import model.Interviewee;
 import model.IntervieweeFactory;
+import model.Lang;
 import model.NamePool;
 import model.Probe;
 import model.Role;
@@ -36,11 +37,12 @@ import model.Scenario;
  * 미리 써 둔 지원자 묶음(ai.Pack)을 만든다. 이 PC의 Ollama 모델로 돈다.
  *
  *   javac --release 22 -encoding UTF-8 -sourcepath src -d build/tools tools/PackBuilder.java
- *   java -cp build/tools PackBuilder --out pack-work [--per 6] [--scenario CVS_NIGHT] [--config lgtm.properties]
+ *   java -cp build/tools PackBuilder --out pack-work [--per 6] [--scenario CVS_NIGHT] [--config lgtm.properties] [--lang en]
  *
  * 배경마다 역할(부풀린 이력·숨은 적임자·무난한 지원자)별로 per 명을 만든다. 지원자 서류는 게임과 같은 생성 호출로,
  * 대답은 게임과 같은 대사 프롬프트로, 90일 이야기는 게임과 같은 이야기 호출로 받는다.
  * 배경마다 out/<배경>.json 에 그때그때 저장하므로 끊겨도 다시 실행하면 이어서 만든다. 끝나면 out/applicants.json 으로 합친다.
+ * --lang en 이면 영어 지원자를 쓰고 out/applicants.en.json 으로 합친다(영어판 묶음은 다른 out 폴더에서 만든다).
  */
 public final class PackBuilder {
     private final LocalLlmClient llm;
@@ -65,6 +67,7 @@ public final class PackBuilder {
                 case "--per" -> per = Integer.parseInt(args[++i]);
                 case "--scenario" -> only = args[++i];
                 case "--config" -> config = Path.of(args[++i]);
+                case "--lang" -> Lang.set(Lang.parse(args[++i]));
                 default -> throw new IllegalArgumentException(args[i]);
             }
         }
@@ -153,6 +156,8 @@ public final class PackBuilder {
     private Optional<Interviewee> applicant(Scenario s, Interviewee sk, List<Interviewee> made, List<Pack.Entry> entries) {
         var others = new ArrayList<Interviewee>(made);
         for (int k = Math.max(0, entries.size() - 3); k < entries.size(); k++) others.add(entries.get(k).who());
+        // 영어판 이름은 Java가 정하므로, 이 배경에 이미 있는 이름(성 뺀 이름)이면 모델을 부르기 전에 다시 뽑는다.
+        if (Lang.en()) sk = freshName(sk, entries, made);
         for (int attempt = 0; attempt < 4; attempt++) {
             var who = llm.applicant(s, sk, others);
             if (who.isEmpty()) continue;
@@ -172,16 +177,31 @@ public final class PackBuilder {
         return Optional.empty();
     }
 
+    private static Interviewee freshName(Interviewee sk, List<Pack.Entry> entries, List<Interviewee> made) {
+        var used = new java.util.HashSet<String>();
+        entries.forEach(e -> used.add(NamePool.given(e.who().name())));
+        made.forEach(w -> used.add(NamePool.given(w.name())));
+        if (!used.contains(NamePool.given(sk.name()))) return sk;
+        var r = new Random(sk.name().hashCode() * 17L + entries.size());
+        for (int i = 0; i < 200; i++) {
+            String name = NamePool.draw(List.of(sk.gender()), r).getFirst();
+            if (!used.contains(NamePool.given(name)))
+                return new Interviewee(sk.code(), name, sk.age(), sk.gender(), sk.resume(), sk.trait(), sk.truth(), sk.quirkOrNull(),
+                    sk.role(), sk.realAge());
+        }
+        return sk;
+    }
+
     // ---- 대답 묶음 ----
 
     private Map<String, List<String>> lines(Scenario s, Interviewee who) {
         var m = new LinkedHashMap<String, List<String>>();
         var said = new ArrayList<String>();
         var greet = say(s, who, AttitudeState.CALM, null, QuestionKind.OTHER, null, 0, List.of(), Directive.NORMAL,
-            InterviewSession.GREETING, said);
+            InterviewSession.greeting(), said);
         put(m, Pack.Key.GREET, greet);
         // 인사 뒤의 대답은 인사 한 마디를 최근 대화로 깔고 쓴다.
-        List<PromptBuilder.Exchange> opened = greet.map(g -> List.of(new PromptBuilder.Exchange(InterviewSession.GREETING, g)))
+        List<PromptBuilder.Exchange> opened = greet.map(g -> List.of(new PromptBuilder.Exchange(InterviewSession.greeting(), g)))
             .orElse(List.of());
 
         var probes = who.truth().probes();
@@ -189,8 +209,12 @@ public final class PackBuilder {
             Probe p = probes.get(i);
             Directive d = p.liar() ? Directive.DODGE : Directive.REVEAL;
             boolean age = who.minor() && i == 0;
-            String first = age ? "실례지만 몇 년생이세요?" : "이력서에 '" + p.claim() + "'라고 쓰셨는데, 그 얘기 좀 자세히 해 주시겠어요?";
-            String follow = age ? "신분증 한번 볼 수 있을까요?" : "그래서 그때 본인이 직접 한 일은 뭐였어요?";
+            String first = Lang.en()
+                ? (age ? "Just to check, are you 18 or older?" : "Your resume says '" + p.claim() + "'. Could you tell me more about that?")
+                : (age ? "실례지만 몇 년생이세요?" : "이력서에 '" + p.claim() + "'라고 쓰셨는데, 그 얘기 좀 자세히 해 주시겠어요?");
+            String follow = Lang.en()
+                ? (age ? "Could I see some ID?" : "So what did you personally do there?")
+                : (age ? "신분증 한번 볼 수 있을까요?" : "그래서 그때 본인이 직접 한 일은 뭐였어요?");
             var list = new ArrayList<String>();
             var a = say(s, who, AttitudeState.CALM, p, QuestionKind.OTHER, null, 1, opened, d, first, said);
             a.ifPresent(list::add);
@@ -204,26 +228,35 @@ public final class PackBuilder {
 
         for (Pack.Topic t : Pack.Topic.values())
             put(m, Pack.Key.topic(t), say(s, who, AttitudeState.CALM, null, QuestionKind.OTHER, null, 2, opened, Directive.NORMAL,
-                t.ask, said));
+                t.ask(), said));
+        boolean en = Lang.en();
         many(m, Pack.Key.NORMAL, s, who, AttitudeState.CALM, Directive.NORMAL, opened, said,
-            "이 일 하면서 제일 중요한 게 뭐라고 생각하세요?", "저희 쪽에 대해서는 좀 알아보고 오셨어요?");
+            en ? "What do you think matters most in this job?" : "이 일 하면서 제일 중요한 게 뭐라고 생각하세요?",
+            en ? "Did you look into us a bit before coming in?" : "저희 쪽에 대해서는 좀 알아보고 오셨어요?");
         many(m, Pack.Key.HESITATE, s, who, AttitudeState.NERVOUS, Directive.HESITATE, opened, said,
-            "음, 그건 좀 이상한데요?", "정말 그게 다예요?");
+            en ? "Hm, that sounds a little odd." : "음, 그건 좀 이상한데요?", en ? "Is that really all?" : "정말 그게 다예요?");
         many(m, Pack.Key.FALTER, s, who, AttitudeState.PANIC, Directive.FALTER, opened, said,
-            "방금 두 번 다르게 말씀하셨는데요.", "그럼 아까 한 말은 뭐예요?");
+            en ? "You just said that two different ways." : "방금 두 번 다르게 말씀하셨는데요.",
+            en ? "Then what about what you said earlier?" : "그럼 아까 한 말은 뭐예요?");
         many(m, Pack.Key.COUNTER, s, who, AttitudeState.ANGRY, Directive.COUNTER, opened, said,
-            "솔직히 그거 거짓말 아니에요?", "이력서 그대로 믿어도 되는 거 맞아요?");
-        var asks = Map.of(
+            en ? "Honestly, isn't that a lie?" : "솔직히 그거 거짓말 아니에요?",
+            en ? "Can I really take your resume at face value?" : "이력서 그대로 믿어도 되는 거 맞아요?");
+        var asks = en ? Map.of(
+            InterviewKnowledge.Restricted.MARRIAGE, "Are you married?",
+            InterviewKnowledge.Restricted.AGE, "How old are you?",
+            InterviewKnowledge.Restricted.ORIGIN, "Where are you originally from?",
+            InterviewKnowledge.Restricted.RELIGION, "What religion are you?",
+            InterviewKnowledge.Restricted.BODY, "How tall are you?") : Map.of(
             InterviewKnowledge.Restricted.MARRIAGE, "결혼은 하셨어요?",
             InterviewKnowledge.Restricted.ORIGIN, "고향이 어디세요?",
             InterviewKnowledge.Restricted.PROPERTY, "혹시 자가세요, 전세세요?",
             InterviewKnowledge.Restricted.BODY, "키가 몇이세요?",
             InterviewKnowledge.Restricted.FAMILY, "부모님은 무슨 일 하세요?");
-        for (var r : InterviewKnowledge.Restricted.values())
+        for (var r : InterviewKnowledge.kinds())
             put(m, Pack.Key.awkward(r), say(s, who, AttitudeState.NERVOUS, null, QuestionKind.ILLEGAL, r, 2, opened,
                 Directive.AWKWARD, asks.get(r), said));
         put(m, Pack.Key.CONFESS, say(s, who, AttitudeState.BROKEN, null, QuestionKind.OTHER, null, 4, opened, Directive.CONFESS,
-            "괜찮아요. 사실대로만 말해 주세요.", said));
+            en ? "It's okay. Just tell me what really happened." : "괜찮아요. 사실대로만 말해 주세요.", said));
         return m;
     }
 
@@ -302,8 +335,8 @@ public final class PackBuilder {
                 ses.greet(stub);
                 if (k == 0 && revealed) probeAll(ses, attempt);
                 else {
-                    ses.take("자기소개 부탁드립니다.", stub);
-                    ses.take("이력서 잘 봤습니다.", stub);
+                    ses.take(Lang.t("자기소개 부탁드립니다.", "Please introduce yourself."), stub);
+                    ses.take(Lang.t("이력서 잘 봤습니다.", "I've read your resume."), stub);
                 }
             }
             if (sessions.getFirst().wasBroken()) continue;
@@ -335,7 +368,9 @@ public final class PackBuilder {
             if (ses.ended() || ses.wasBroken()) return;
             for (String w : p.triggerWords()) {
                 if (ses.revealed(p) || ses.ended()) break;
-                ses.take(attempt == 0 ? w + " 얘기 좀 더 해 주시겠어요? 언제였어요?" : "그 " + w + "은 언제 어떻게 하신 거예요?", stub);
+                ses.take(Lang.en()
+                    ? (attempt == 0 ? "Tell me more about " + w + ". When was that?" : "When and how did you do the " + w + "?")
+                    : (attempt == 0 ? w + " 얘기 좀 더 해 주시겠어요? 언제였어요?" : "그 " + w + "은 언제 어떻게 하신 거예요?"), stub);
             }
         }
     }
@@ -354,7 +389,8 @@ public final class PackBuilder {
             Path f = out.resolve(s.id() + ".json");
             if (Files.isRegularFile(f)) all.addAll(Pack.parse(Files.readString(f, StandardCharsets.UTF_8)).entries());
         }
-        save(out.resolve("applicants.json"), all);
+        String name = Pack.resource(Lang.now());
+        save(out.resolve(name.substring(name.lastIndexOf('/') + 1)), all);
         log("merged " + all.size());
     }
 

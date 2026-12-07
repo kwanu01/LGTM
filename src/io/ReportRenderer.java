@@ -14,6 +14,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import model.Lang;
 import model.Tone;
 import ui.Cells;
 
@@ -57,25 +58,28 @@ public abstract class ReportRenderer {
     /** 채용자의 90일 근무 지표 표. 보통 신입의 값을 아래 줄에 두어 비교하게 한다. 입사를 거절했으면 기록이 없다고 적는다. */
     protected String metricsBlock(Selection s) {
         var m = s.metrics();
-        if (m == null) return " [2] 근무 지표  입사하지 않아 기록이 없습니다.\n";
+        if (m == null) return Lang.t(" [2] 근무 지표  입사하지 않아 기록이 없습니다.\n", " [2] Work metrics  No record: the job was never started.\n");
         var tone = s.scenario().tone();
         var labels = WorkMetrics.labels(tone);
         var units = WorkMetrics.units(tone);
-        var b = new StringBuilder(" [2] 근무 지표 (90일)\n");
-        var head = new StringBuilder("     " + cell("", METRIC_LABEL));
-        for (String l : labels) head.append(cell(l, METRIC_COLUMN));
+        int labelWidth = Lang.pick(METRIC_LABEL, METRIC_LABEL_EN), column = Lang.pick(METRIC_COLUMN, METRIC_COLUMN_EN);
+        var b = new StringBuilder(Lang.t(" [2] 근무 지표 (90일)\n", " [2] Work metrics (90 days)\n"));
+        var head = new StringBuilder("     " + cell("", labelWidth));
+        for (String l : labels) head.append(cell(l, column));
         b.append(head.toString().stripTrailing()).append('\n');
-        b.append(metricRow("채용자", m, units)).append('\n');
-        b.append(metricRow("보통 신입", WorkMetrics.USUAL, units)).append('\n');
+        b.append(metricRow(Lang.t("채용자", "New hire"), m, units, labelWidth, column)).append('\n');
+        b.append(metricRow(Lang.t("보통 신입", "Typical new hire"), WorkMetrics.USUAL, units, labelWidth, column)).append('\n');
         return b.toString();
     }
 
     static final int METRIC_LABEL = 12, METRIC_COLUMN = 11;
+    /** 영어판 표 칸: "Typical new hire" 16자, 기밀 배경의 "Missed reports" 14자가 들어가게 넓힌다. */
+    static final int METRIC_LABEL_EN = 18, METRIC_COLUMN_EN = 16;
 
-    private static String metricRow(String label, WorkMetrics m, List<String> units) {
-        var b = new StringBuilder("     " + cell(label, METRIC_LABEL));
+    private static String metricRow(String label, WorkMetrics m, List<String> units, int labelWidth, int column) {
+        var b = new StringBuilder("     " + cell(label, labelWidth));
         var values = m.values();
-        for (int k = 0; k < values.size(); k++) b.append(cell(values.get(k) + units.get(k), METRIC_COLUMN));
+        for (int k = 0; k < values.size(); k++) b.append(cell(values.get(k) + units.get(k), column));
         return b.toString().stripTrailing();
     }
 
@@ -83,7 +87,7 @@ public abstract class ReportRenderer {
 
     /** 뽑지 않은 사람들 (문서 02 §9-4). 사람마다 이름과 역할, 그 아래 90일 이야기 3줄(또는 미리 쓴 근황 1줄). */
     protected String rejectedBlock(Round r, Selection s) {
-        var b = new StringBuilder(" [3] 뽑지 않은 사람들\n");
+        var b = new StringBuilder(Lang.t(" [3] 뽑지 않은 사람들\n", " [3] The people you didn't hire\n"));
         for (String line : rejectedLines(s)) b.append("     ").append(line).append('\n');
         b.append(rule()).append('\n');
         return b.toString();
@@ -106,7 +110,7 @@ public abstract class ReportRenderer {
             var three = s.story().rejected().get(k);
             for (int j = 0; j < three.size(); j++) {
                 String label = labels.get(Math.min(j, labels.size() - 1));
-                out.add("  " + label + " ".repeat(Math.max(1, 7 - Cells.width(label))) + three.get(j));
+                out.add("  " + label + " ".repeat(Math.max(1, labelWidth() - Cells.width(label))) + three.get(j));
             }
         }
         return out;
@@ -137,7 +141,7 @@ public abstract class ReportRenderer {
             } else {
                 text = EpilogueText.elsewhere(who.truth().id(), tone);
             }
-            if (who.hasQuirk("D4_KNOWS")) text += " " + EpilogueText.KNOWS_TAIL;
+            if (who.hasQuirk("D4_KNOWS")) text += " " + EpilogueText.knowsTail();
             out.add(text);
         }
         return out;
@@ -171,26 +175,35 @@ public abstract class ReportRenderer {
 
     private static final Pattern WEEK = Pattern.compile("(\\d+)주차"), MONTH = Pattern.compile("(\\d+)개월"),
         DAY = Pattern.compile("D\\+(\\d+)");
+    /** 영어판 시점: "Week 3", "Month 3". */
+    private static final Pattern WEEK_EN = Pattern.compile("Week (\\d+)"), MONTH_EN = Pattern.compile("Month (\\d+)");
 
-    /** "3주차", "3개월", "D+27" 을 날짜 수로. 모르면 맨 앞. */
+    /** "3주차", "3개월", "D+27"(영어판 "Week 3", "Month 3") 을 날짜 수로. 모르면 맨 앞. */
     static int day(String label) {
         Matcher m;
         if ((m = WEEK.matcher(label)).find()) return Integer.parseInt(m.group(1)) * 7;
         if ((m = MONTH.matcher(label)).find()) return Integer.parseInt(m.group(1)) * 30;
         if ((m = DAY.matcher(label)).find()) return Integer.parseInt(m.group(1));
+        if ((m = WEEK_EN.matcher(label)).find()) return Integer.parseInt(m.group(1)) * 7;
+        if ((m = MONTH_EN.matcher(label)).find()) return Integer.parseInt(m.group(1)) * 30;
         return 0;
     }
+
+    /** 시점 칸의 폭. 영어판은 "Month 3"(7자) 뒤에도 두 칸이 남게 넓힌다. */
+    static int labelWidth() { return Lang.pick(7, 9); }
 
     /** 사건 한 줄: 시점 칸을 맞춘다. */
     protected static String event(Line l) {
         String label = l.label();
-        return "     " + label + " ".repeat(Math.max(1, 7 - Cells.width(label))) + l.text();
+        return "     " + label + " ".repeat(Math.max(1, labelWidth() - Cells.width(label))) + l.text();
     }
 
-    /** "B 김민서 (31세)  숨은 적임자". 보고서에서 처음으로 역할을 밝힌다. */
+    /** "B 김민서 (31세)  숨은 적임자"(영어판 "B Emily Carter (31)  ..."). 보고서에서 처음으로 역할을 밝힌다. */
     protected static String hiredName(Selection s) {
         var who = s.hired().who();
-        String age = who.minor() ? who.age() + "세, 실제 " + who.realAge() + "세" : who.age() + "세";
+        String age = Lang.en()
+            ? (who.minor() ? who.age() + ", actually " + who.realAge() : String.valueOf(who.age()))
+            : (who.minor() ? who.age() + "세, 실제 " + who.realAge() + "세" : who.age() + "세");
         return who.code() + " " + who.name() + " (" + age + ")  " + who.role().label();
     }
 
@@ -198,13 +211,19 @@ public abstract class ReportRenderer {
 
     /** 등급 근거 한 줄(적합·안정). 플레이어가 무엇 때문에 이 등급인지 읽을 수 있게 한다. */
     protected static String basis(Selection s) {
-        String line = String.format("적합 %d, 안정 %d = %.0f점", s.match(), s.stability(), s.score());
-        if (s.downgraded() && Grade.of(s.score()) != s.grade()) line += "  (놓친 적임자가 있어 한 단계 내림)";
+        String line = String.format(Lang.t("적합 %d, 안정 %d = %.0f점", "Fit %d, stability %d = %.0f points"),
+            s.match(), s.stability(), s.score());
+        if (s.downgraded() && Grade.of(s.score()) != s.grade())
+            line += Lang.t("  (놓친 적임자가 있어 한 단계 내림)", "  (down one grade: a better fit was passed over)");
         return line;
     }
 
     /** 적합 점수를 읽는 법. 이번 세 사람 중 가장 맞는 사람이 100이다. */
-    protected static final String MATCH_NOTE = "적합 100은 이번 지원자 중 이 자리에 가장 맞는 사람을 뽑았다는 뜻입니다.";
+    private static final String MATCH_NOTE = "적합 100은 이번 지원자 중 이 자리에 가장 맞는 사람을 뽑았다는 뜻입니다.";
+
+    protected static String matchNote() {
+        return Lang.en() ? "Fit 100 means you hired the applicant best suited to this job." : MATCH_NOTE;
+    }
 
     /** 보고서 한 줄 평이 비었으면 등급별 고정 문장. */
     protected static String comment(Selection s) {

@@ -23,6 +23,7 @@ import java.util.Optional;
 import java.util.Random;
 import model.ClueMark;
 import model.Interviewee;
+import model.Lang;
 import model.Probe;
 import model.Scenario;
 
@@ -32,7 +33,10 @@ import model.Scenario;
  */
 public final class InterviewSession {
     /** 지원자가 들어와 앉을 때 면접관이 건네는 말. 턴으로 세지 않는다. */
-    public static final String GREETING = "들어오세요. 앉으세요.";
+    public static String greeting() { return Lang.t("들어오세요. 앉으세요.", "Come in. Please, have a seat."); }
+
+    /** 면접이 끝난 까닭. 퇴장 지문을 고른다. */
+    public enum End { NONE, WALKOUT, TURNS, INTERVIEWER }
 
     private final Interviewee who;
     private final Scenario scenario;
@@ -51,7 +55,7 @@ public final class InterviewSession {
     private final List<PromptBuilder.Exchange> talk = new ArrayList<>();
     private int idleTurns, innocentPressure, angryTurns;
     private boolean wasBroken, everAngry, baitConfessed, tellShown, ended;
-    private String endReason = "";
+    private End end = End.NONE;
     private Probe focus;
     private Directive directive = Directive.NORMAL;
     /** 이번 턴(분류 중에는 직전 턴) 질문의 성격. */
@@ -75,10 +79,10 @@ public final class InterviewSession {
         directive = Directive.NORMAL;
         focus = null;
         kind = QuestionKind.OTHER;
-        String line = speak(llm, GREETING, Directive.NORMAL);
+        String line = speak(llm, greeting(), Directive.NORMAL);
         lastIntervieweeLine = line;
         spoken.add(line);
-        talk.add(new PromptBuilder.Exchange(GREETING, line));
+        talk.add(new PromptBuilder.Exchange(greeting(), line));
         return line;
     }
 
@@ -114,7 +118,7 @@ public final class InterviewSession {
         kind = k;
         asked.merge(k, 1, Integer::sum);
         restricted = k == QuestionKind.ILLEGAL ? InterviewKnowledge.restricted(text).orElse(null) : null;
-        if (restricted != null) illegalAsks.add(new Ask(restricted.label, ReplyParser.sanitizePlayer(playerLine)));
+        if (restricted != null) illegalAsks.add(new Ask(restricted.label(), ReplyParser.sanitizePlayer(playerLine)));
         if (k == QuestionKind.FOLLOW_UP && focus != null && focus.liar()) followUpsOnLies++;
         turnsUsed++;
         turnsLeft--;
@@ -127,10 +131,10 @@ public final class InterviewSession {
 
         if (o.walkout()) {
             ended = true;
-            endReason = "지원자가 먼저 자리에서 일어났다.";
+            end = End.WALKOUT;
         } else if (turnsLeft <= 0) {
             ended = true;
-            endReason = "면접 종료";
+            end = End.TURNS;
         }
         // 몸짓은 숨긴 것을 건드린 턴에만 한 번 보인다: 피하거나 털어놓거나, 이번 턴에 무언가 드러났을 때.
         String tell = null;
@@ -138,7 +142,7 @@ public final class InterviewSession {
             tellShown = true;
             tell = who.truth().tell();
         }
-        return new TurnResult(move, line, before, state, o.newClues(), directive, tell, ended, endReason);
+        return new TurnResult(move, line, before, state, o.newClues(), directive, tell, ended, endReason());
     }
 
     static boolean touched(Directive d, List<ClueMark> newClues) {
@@ -164,7 +168,7 @@ public final class InterviewSession {
     /** 면접관이 대화로 끝냈을 때. */
     public void endByInterviewer() {
         ended = true;
-        endReason = "면접관이 면접을 마쳤다.";
+        end = End.INTERVIEWER;
     }
 
     // ---- 판정에 쓰는 읽기 전용 질의 ----
@@ -276,7 +280,17 @@ public final class InterviewSession {
     public boolean everAngry() { return everAngry; }
     public boolean baitConfessed() { return baitConfessed; }
     public boolean ended() { return ended; }
-    public String endReason() { return endReason; }
+    public End end() { return end; }
+
+    /** 끝난 까닭을 한 문장으로. 끝나지 않았으면 "". */
+    public String endReason() {
+        return switch (end) {
+            case NONE -> "";
+            case WALKOUT -> Lang.t("지원자가 먼저 자리에서 일어났다.", "The applicant stands up first.");
+            case TURNS -> Lang.t("면접 종료", "Interview over");
+            case INTERVIEWER -> Lang.t("면접관이 면접을 마쳤다.", "The interviewer ends the interview.");
+        };
+    }
     /** 이번 턴 대사가 겨냥한 주장. 프롬프트의 초점 줄에 쓰인다. */
     public Probe focus() { return focus; }
     public Directive directive() { return directive; }

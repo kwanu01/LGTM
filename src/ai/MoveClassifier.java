@@ -5,6 +5,7 @@ import core.InterviewSession;
 import data.InterviewKnowledge;
 import data.MoveWords;
 import java.util.List;
+import model.Lang;
 import model.Probe;
 
 /**
@@ -18,6 +19,7 @@ public final class MoveClassifier {
         String t = normalize(raw);
         if (containsAny(t, MoveWords.BLUFF)) return MoveType.BLUFF;
         if (containsAny(t, MoveWords.PRESSURE)) return MoveType.PRESSURE;
+        if (containsAny(t, MoveWords.BAIT_FIRST)) return MoveType.BAIT;
         if (looksLikeProbe(t, s)) return MoveType.PROBE;
         if (containsAny(t, MoveWords.BAIT)) return MoveType.BAIT;
         return MoveType.IDLE;
@@ -55,6 +57,13 @@ public final class MoveClassifier {
     /** 문장이 번호로 가리키는 이력서 줄(1–3). 없으면 0. */
     public static int resumeLine(String raw) {
         String t = normalize(raw);
+        if (Lang.en()) {
+            var e = MoveWords.RESUME_LINE_EN.matcher(t);
+            if (e.find()) return ordinal(e.group(1) != null ? e.group(1) : e.group(2));
+            if (!(Lang.has(t, "resume") || t.contains("résumé") || Lang.has(t, "cv"))) return 0;
+            e = MoveWords.RESUME_ORDINAL_EN.matcher(t);
+            return e.find() ? ordinal(e.group(1)) : 0;
+        }
         var m = MoveWords.RESUME_LINE.matcher(t);
         if (m.find()) return ordinal(m.group(1));
         if (!t.contains("이력서")) return 0;
@@ -63,9 +72,9 @@ public final class MoveClassifier {
     }
 
     private static int ordinal(String w) {
-        if (w.startsWith("첫") || w.startsWith("1")) return 1;
-        if (w.startsWith("두") || w.startsWith("둘") || w.startsWith("2")) return 2;
-        return 3;   // 세·셋·3·마지막
+        if (w.startsWith("첫") || w.startsWith("1") || w.equals("first") || w.equals("one")) return 1;
+        if (w.startsWith("두") || w.startsWith("둘") || w.startsWith("2") || w.equals("second") || w.equals("two")) return 2;
+        return 3;   // 세·셋·3·마지막, third·three·last
     }
 
     /** 공백 정리, 영문 소문자화, 길이 절단. */
@@ -77,9 +86,9 @@ public final class MoveClassifier {
         return out.length() > GameConfig.PLAYER_LINE_MAX ? out.substring(0, GameConfig.PLAYER_LINE_MAX) : out;
     }
 
+    /** 한국어는 포함 여부, 영어는 낱말 경계를 본다(Lang.has). */
     static boolean containsAny(String t, List<String> words) {
-        for (String w : words) if (t.contains(w.toLowerCase())) return true;
-        return false;
+        return Lang.hasAny(t, words);
     }
 
     /** 면접을 끝내는 말인가. */

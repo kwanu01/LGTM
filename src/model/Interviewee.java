@@ -12,6 +12,10 @@ public record Interviewee(String code, String name, int age, Gender gender, Resu
     }
 
     public boolean hasQuirk(String id) { return quirkOrNull != null && quirkOrNull.id().equals(id); }
+    /** 대화창의 이름표. 영어 이름은 이름(first name)만 쓴다. */
+    public String speaker() { return Lang.en() ? NamePool.given(name) : name; }
+    /** 화면의 이름과 나이: "강태윤  33세", "Emily Carter, 33". */
+    public String nameAge() { return Lang.en() ? name + ", " + age : name + "  " + age + "세"; }
 
     /** 나이를 속인 미성년자(실제 18세 미만). */
     public boolean minor() { return realAge < 18; }

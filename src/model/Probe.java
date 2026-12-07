@@ -8,11 +8,10 @@ public record Probe(String claim, String truth, boolean liar, List<String> trigg
         triggerWords = List.copyOf(triggerWords);
     }
 
-    /** 문장에 들어 있는 trigger 단어 수. 영문은 대소문자를 가리지 않는다. */
+    /** 문장에 들어 있는 trigger 단어 수. 영문은 대소문자를 가리지 않고, 영어판에서는 낱말 경계를 본다(Lang.has). */
     public int hits(String text) {
-        String t = text.toLowerCase();
         int n = 0;
-        for (String w : triggerWords) if (t.contains(w.toLowerCase())) n++;
+        for (String w : triggerWords) if (Lang.has(text, w)) n++;
         return n;
     }
 }

@@ -10,6 +10,7 @@ import java.util.Optional;
 import java.util.regex.Pattern;
 import model.HiddenTruth;
 import model.Interviewee;
+import model.Lang;
 import model.NamePool;
 import model.Probe;
 import model.Resume;
@@ -39,22 +40,61 @@ public final class ApplicantWriter {
     /** 글자 수 상한. 이력서는 면접 화면 오른쪽 칸, 보고서 문장은 보고서 화면 한 줄(100칸 창 기준)에 들어가야 한다. */
     static final int RESUME_MAX = 24, CLAIM_MAX = 30, TRUTH_MAX = 90, TRIGGER_MAX = 12,
         TELL_MAX = 80, CONFESS_MAX = 100, HINT_MAX = 100, REPORT_MAX = 40, ELSEWHERE_MAX = 40;
+    /**
+     * 영어판의 글자 수 상한. 한글은 한 글자가 두 칸이라, 화면 폭이 같으려면 영어는 글자 수가 대략 두 배다.
+     * 이력서 줄은 면접 화면 오른쪽 칸(100칸 창에서 머리 5칸을 뺀 36칸)에 들어가야 한다.
+     */
+    static final int RESUME_MAX_EN = 36, CLAIM_MAX_EN = 48, TRUTH_MAX_EN = 180, TRIGGER_MAX_EN = 24,
+        TELL_MAX_EN = 120, CONFESS_MAX_EN = 220, HINT_MAX_EN = 200, REPORT_MAX_EN = 80, ELSEWHERE_MAX_EN = 80;
+
+    private static int max(int ko, int en) { return Lang.en() ? en : ko; }
 
     /** 사실인 주장의 실제 내용에 이 말이 들어 있으면 모델이 진위를 거꾸로 쓴 것이다. */
     private static final Pattern DENIES = Pattern.compile(
         "거짓|가짜|허위|부풀|과장|베꼈|베낀|사실이 아니|사실과 다르|미숙|해 본 적이 없|경험이 없|취득하지 않|하지 못했|할 줄 모른|못한다");
+    private static final Pattern DENIES_EN = Pattern.compile(
+        "\\b(false|fake|made up|exaggerat\\w*|inflated|padded|copied|not true|untrue|isn't true|lied"
+        + "|never (actually |really )?(did|done|worked|used|had|held|got|gotten|passed|earned|obtained)"
+        + "|no (real )?experience|inexperienced|unskilled"
+        + "|(didn't|did not) (actually |really )?(get|pass|earn|finish|take|obtain|complete|hold|have)"
+        + "|doesn't know how|does not know how|can't actually|cannot actually"
+        + "|(holds?|has|had|have|with) no (\\w+ ){0,2}(certificat\\w*|licen[cs]\\w*|degree|diploma|qualification\\w*|training)"
+        + "|(not|never|wasn't|isn't) (actually |formally |officially )?(certified|licensed|qualified|accredited)"
+        + "|uncertified|unlicensed|unqualified)\\b", Pattern.CASE_INSENSITIVE);
     /** 거짓인 주장의 실제 내용이 주장을 오히려 확인해 주는 표현. */
     private static final Pattern CONFIRMS = Pattern.compile("100%|사실이다|맞다");
+    private static final Pattern CONFIRMS_EN = Pattern.compile(
+        "100%|\\b(is true|it's true|all true|really did|is accurate)\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern MARKUP = Pattern.compile("[{}\\[\\]<>*#_`|]");
     private static final Pattern NUMBERING = Pattern.compile("^\\d+\\s*[.)]\\s*");
     /** 보고서 문장 앞에 모델이 붙이는 시점 표시. 시점은 Java가 붙인다. "12개월간", "3개월 동안"처럼 기간을 말하는 첫머리는 떼지 않는다. */
     static final Pattern WHEN = Pattern.compile(
         "^(?:입사\\s*)?(?:\\d+\\s*(?:주|개월|달|일)\\s*(?:차|째|뒤|후)?|D\\s*\\+\\s*\\d+)(?:\\s*(?:에는|에|[:：,]))?(?![가-힣])(?!\\s*(?:동안|만에|만|간))\\s*");
 
-    /** 응답 형식. 진위는 Java가 정하므로 받지 않는다. 항목 순서가 생성 순서이므로 순서를 지킨다. */
-    static final Map<String, Object> SCHEMA = schema();
+    /**
+     * 영어 보고서 문장 앞의 시점 표시("Week 1:", "After 3 months,", "D+30:"). 쌍점이나 쉼표가 뒤따를 때만 뗀다.
+     * "For 3 months"처럼 기간을 말하는 첫머리는 떼지 않는다.
+     */
+    static final Pattern WHEN_EN = Pattern.compile(
+        "^(?:(?:in |by |after |at )?(?:week|month|day) \\d+|d\\s*\\+\\s*\\d+|(?:in |after |within )?(?:the )?(?:first|1st) (?:week|month)"
+        + "|(?:after |in |within )?\\d+ (?:weeks?|months?|days?)(?: in| later)?)\\s*[:,\\-]\\s*", Pattern.CASE_INSENSITIVE);
 
-    private static Map<String, Object> schema() {
+    /** 문장 앞의 시점 표시를 뗀다. 영어는 떼고 남은 첫 글자를 대문자로 올린다. */
+    static String dropWhen(String text) {
+        if (!Lang.en()) return WHEN.matcher(text).replaceFirst("");
+        String t = WHEN_EN.matcher(text).replaceFirst("");
+        return t.isEmpty() || t.equals(text) ? t : Character.toUpperCase(t.charAt(0)) + t.substring(1);
+    }
+
+    /** 응답 형식. 진위는 Java가 정하므로 받지 않는다. 항목 순서가 생성 순서이므로 순서를 지킨다. */
+    static final Map<String, Object> SCHEMA = schema(true);
+    /** 영어판은 이름을 Java가 정하므로 name 항목이 없다. */
+    static final Map<String, Object> SCHEMA_EN = schema(false);
+
+    /** 지금 언어의 응답 형식. */
+    static Map<String, Object> schemaNow() { return Lang.en() ? SCHEMA_EN : SCHEMA; }
+
+    private static Map<String, Object> schema(boolean named) {
         var text = Map.of("type", "string");
         var three = Map.of("type", "array", "items", text, "minItems", 3, "maxItems", 3);
         var claimProps = new LinkedHashMap<String, Object>();
@@ -63,7 +103,7 @@ public final class ApplicantWriter {
         claimProps.put("triggers", Map.of("type", "array", "items", text, "minItems", 3, "maxItems", 6));
         var claim = Map.of("type", "object", "properties", claimProps, "required", List.of("claim", "truth", "triggers"));
         var props = new LinkedHashMap<String, Object>();
-        props.put("name", text);
+        if (named) props.put("name", text);
         props.put("resume", three);
         props.put("claims", Map.of("type", "array", "items", claim, "minItems", 3, "maxItems", 3));
         props.put("tell", text);
@@ -94,8 +134,25 @@ public final class ApplicantWriter {
         - elsewhere: 이 사람을 뽑지 않았다면 90일 뒤 다른 곳에서의 근황 한 문장. 35자 이내, '~했습니다'로.
         """;
 
+    /** 영어판 항목 설명. 한국어판과 같은 항목·순서이고, 길이는 글자 수로 준다. */
+    private static final String ITEMS_EN = """
+        Fields:
+        - resume: three resume lines. Line 1 is work history, line 2 skills or certificates, line 3 a short self-introduction in this person's own voice (don't use the word "hardworking"). Each line under 32 characters.
+        - claims: the three claims written in the resume, in the true/false order above, without numbers. claim restates the resume wording briefly.
+          truth is what is actually behind the claim, concrete (how long, how many times, how many people), one plain sentence.
+          False claim: truth is far more modest than the claim, or the opposite of it.
+          True claim: truth shows the claim holds. Don't undercut it by saying they lack experience or skill.
+        - triggers: 3-6 lowercase words an interviewer might use when digging into that claim. Include at least one word that appears in the resume.
+        - tell: one visible gesture when someone touches what they are hiding, fitting this person's personality (not only shrinking gestures). Only the action in that moment, with no "when..." or "the more...", no name, one sentence in the present tense, under 60 characters. E.g.: Grips the pen harder. Leans back in the chair and smiles.
+        - confess: what they say when they finally come clean. One or two polite sentences, no excuses.
+        - hint: what they are hiding, in one sentence.
+        - report: if this person were hired, what happens 1 week, 4 weeks and 3 months in. Three sentences without time labels, each under 70 characters. Not the interview but them at work, told plainly in the past tense.
+        - elsewhere: if this person were not hired, one sentence on where they are 90 days later. Under 70 characters, past tense.
+        """;
+
     /** others 는 같은 면접의 다른 자리에 앉을 사람(모델이 쓴 사람 또는 표의 사람)과 직전 면접의 3인. 이름·경력·자기소개가 겹치지 않게 한다. */
     public static String prompt(Scenario s, Interviewee skeleton, List<Interviewee> others) {
+        if (Lang.en()) return promptEn(s, skeleton, others);
         var trait = skeleton.trait();
         var b = new StringBuilder();
         b.append("면접 게임에 나올 지원자 한 명의 서류와 숨긴 사정을 씁니다. 실존 인물·회사·학교·상표 이름은 쓰지 않습니다.\n\n");
@@ -128,7 +185,47 @@ public final class ApplicantWriter {
         return b.toString();
     }
 
+    private static String promptEn(Scenario s, Interviewee skeleton, List<Interviewee> others) {
+        var trait = skeleton.trait();
+        var b = new StringBuilder();
+        b.append("Write the papers and hidden circumstances of one applicant in an interview game. "
+            + "Write in English. Don't use the names of real people, companies, schools or brands.\n\n");
+        b.append("[Hiring] ").append(s.title()).append(". Requirements in the posting: ")
+            .append(String.join(", ", s.posting())).append('\n');
+        b.append("[Tone] ").append(tone(s.tone())).append('\n');
+        b.append("[Role] ").append(roleText(skeleton, s)).append('\n');
+        b.append(ageText(skeleton)).append('\n');
+        if (skeleton.minor())
+            b.append("[Why they lied about their age] ").append(AgeData.minorKind(skeleton))
+                .append(". Build a concrete story from this.\n");
+        else
+            b.append(switch (skeleton.role()) {
+                    case GEM -> "[Kind of hidden strength] ";
+                    case TRAP -> "[Kind of lie] ";
+                    case BASE -> skeleton.truth().emotional() ? "[Kind of hidden circumstance] " : "[Reason for applying] ";
+                })
+                .append(BackstoryData.kind(skeleton)).append(". Build a concrete story in this direction.\n");
+        String career = BackstoryData.career(skeleton);
+        if (!career.isEmpty()) b.append("[Previous work] ").append(career).append(". Write resume line 1 in this field.\n");
+        b.append("[Name] ").append(skeleton.name()).append(" (").append(skeleton.gender().label())
+            .append("). This name is fixed; write the papers to match.\n");
+        b.append("[Personality] ").append(trait.label()).append(": ").append(trait.styleText()).append('\n');
+        b.append("[True or false: the 3 resume claims] ").append(verdicts(skeleton)).append('\n');
+        if (!others.isEmpty()) {
+            var list = others.stream()
+                .map(o -> o.name() + " (" + o.resume().slot1Career() + " / " + o.resume().slot3Pitch() + ")").toList();
+            b.append("[Other applicants] ").append(String.join(", ", list))
+                .append(". Don't overlap their work history or self-introduction wording.\n");
+        }
+        b.append('\n').append(ITEMS_EN);
+        return b.toString();
+    }
+
     static String tone(Tone tone) {
+        if (Lang.en())
+            return tone == Tone.MUNDANE
+                ? "An ordinary workplace. Write the report like an HR record."
+                : "A secret agency that isn't what it looks like. Write the report as dry as a classified audit log.";
         return tone == Tone.MUNDANE
             ? "평범한 일터다. 보고서는 인사 기록처럼 쓴다."
             : "겉보기와 다른 비밀 기관이다. 보고서는 기밀 감사 기록처럼 건조하게 쓴다.";
@@ -136,6 +233,16 @@ public final class ApplicantWriter {
 
     /** 나이 줄. 나이는 Java가 정한다. 미성년자는 이력서 나이와 실제 나이, 속인 방법을 정해 주고, 나이 주장은 Java가 붙인다. */
     static String ageText(Interviewee k) {
+        if (Lang.en()) {
+            if (k.minor())
+                return "[Age] Actually a " + k.realAge() + "-year-old high school student, but says " + k.age()
+                    + " on the resume and in the interview. How: " + AgeData.way(k.truth().stolenId(), k.gender())
+                    + ". The age claim is added separately, so don't put it in claims. Write each claim's truth as no more than "
+                    + "a short part-time job a " + k.realAge() + "-year-old could have had. Don't write legal consequences such as "
+                    + "fines or punishment in report.";
+            return "[Age] " + k.age() + ". Fit the work history and story to this age."
+                + (k.age() >= AgeData.ELDER_MIN ? " Never make age a joke." : "");
+        }
         if (k.minor())
             return "[나이] 실제로는 " + k.realAge() + "세 고등학생인데, 이력서와 면접에서는 " + k.age() + "세라고 속인다. "
                 + "속인 방법: " + AgeData.way(k.truth().stolenId(), k.gender()) + ". 나이 주장은 따로 붙이므로 claims에 넣지 않는다. "
@@ -146,6 +253,7 @@ public final class ApplicantWriter {
 
     /** 역할 설명. 조사가 받침에 따라 바뀌지 않도록 진짜 필요는 괄호 안에 넣는다. */
     static String roleText(Interviewee k, Scenario s) {
+        if (Lang.en()) return roleTextEn(k, s);
         String need = "이 자리에 진짜 필요한 조건(" + s.realNeedText() + ", 공고에는 없음)";
         if (k.minor())
             return "부풀린 이력. 실제로는 미성년자인데 나이를 속이고 지원했다. 나쁜 사람은 아니지만, 뽑으면 나이가 드러나 일터가 법 문제를 겪는다.";
@@ -163,10 +271,32 @@ public final class ApplicantWriter {
         };
     }
 
+    private static String roleTextEn(Interviewee k, Scenario s) {
+        String need = "what this job really needs (" + s.realNeedText() + ", not in the posting)";
+        if (k.minor())
+            return "Inflated resume. Actually a minor who lied about their age to apply. Not a bad person, but if hired, "
+                + "the age comes out and the workplace runs into legal trouble.";
+        return switch (k.role()) {
+            case TRAP -> "Inflated resume. The resume looks like a perfect fit, but the claims are false. A hidden flaw betrays "
+                + need + " head-on, so if hired, things go wrong exactly there.";
+            case GEM -> "Hidden fit. The resume looks thin or oddly off for this job. But questioning shows someone who fits "
+                + need + " exactly. The truth of each true claim is far more impressive than the resume wording."
+                + " The strength only comes out under questioning. They don't realize it is anything special."
+                + (k.truth().liarCount() > 0 ? " The false claims understate things, to hide too much experience or the real reason for applying." : "");
+            case BASE -> k.truth().emotional()
+                ? "Ordinary applicant. Desperate for money or because of family, and applying anywhere. The false claims are "
+                    + "there to hide that situation. Not a bad person."
+                : "Ordinary applicant. Plain and honest. Every claim is true, and each truth is as ordinary as the resume says. "
+                    + "Neither a special fit nor a bad one for this job. Hides almost nothing (at most a small personal matter).";
+        };
+    }
+
     static String verdicts(Interviewee k) {
         var flags = claimFlags(k);
         var parts = new ArrayList<String>();
-        for (int i = 0; i < flags.size(); i++) parts.add((i + 1) + "번 " + (flags.get(i) ? "거짓" : "사실"));
+        for (int i = 0; i < flags.size(); i++)
+            parts.add(Lang.en() ? (i + 1) + " " + (flags.get(i) ? "false" : "true")
+                                : (i + 1) + "번 " + (flags.get(i) ? "거짓" : "사실"));
         return String.join(", ", parts);
     }
 
@@ -193,17 +323,21 @@ public final class ApplicantWriter {
             throw new Reject("JSON 아님");
         }
 
-        String name = m.get("name") instanceof String n ? n.replaceAll("\\s+", "") : "";
+        // 영어판 이름은 Java가 여러 배경의 영어권 이름 표에서 정한다(뼈대의 이름). 모델에게 맡기면 판타지풍 이름으로 쏠린다.
+        String name = Lang.en() ? skeleton.name()
+            : m.get("name") instanceof String n ? n.replaceAll("\\s+", "") : "";
         if (!NamePool.allowed(name)) throw new Reject("이름 " + name);
-        for (var o : others)
-            if (NamePool.given(o.name()).equals(NamePool.given(name))) throw new Reject("이름 겹침 " + name + "/" + o.name());
+        if (!Lang.en())
+            for (var o : others)
+                if (NamePool.given(o.name()).equals(NamePool.given(name))) throw new Reject("이름 겹침 " + name + "/" + o.name());
         // 나이는 Java가 정한 뼈대의 나이다(미성년자는 이력서에 적힌 나이).
         int age = skeleton.age();
 
         var lines = strings(m.get("resume"));
         if (lines.size() != 3) throw new Reject("이력서 줄 수 " + lines.size());
-        String r1 = need(text(lines.get(0), RESUME_MAX), "이력서 1"), r2 = need(text(lines.get(1), RESUME_MAX), "이력서 2"),
-            r3 = need(text(lines.get(2), RESUME_MAX), "이력서 3");
+        int resumeMax = max(RESUME_MAX, RESUME_MAX_EN);
+        String r1 = need(text(lines.get(0), resumeMax), "이력서 1"), r2 = need(text(lines.get(1), resumeMax), "이력서 2"),
+            r3 = need(text(lines.get(2), resumeMax), "이력서 3");
         for (var o : others)
             if (o.resume().slot1Career().equals(r1)) throw new Reject("경력 겹침 " + r1);
         var resume = new Resume("GEN", r1, r2, "\"" + r3 + "\"", age, age);
@@ -216,11 +350,13 @@ public final class ApplicantWriter {
         if (skeleton.minor()) probes.add(AgeData.ageProbe(age, skeleton.realAge(), skeleton.truth().stolenId(), skeleton.gender()));
         for (int i = 0; i < claims.size(); i++) {
             if (!(claims.get(i) instanceof Map<?, ?> c)) throw new Reject("주장 형식");
-            String claim = need(text(unnumber(c.get("claim")), CLAIM_MAX), "주장 " + (i + 1));
-            String truth = need(text(unnumber(c.get("truth")), TRUTH_MAX), "사실 " + (i + 1)).replaceAll("\\.+$", "");
+            String claim = need(text(unnumber(c.get("claim")), max(CLAIM_MAX, CLAIM_MAX_EN)), "주장 " + (i + 1));
+            String truth = need(text(unnumber(c.get("truth")), max(TRUTH_MAX, TRUTH_MAX_EN)), "사실 " + (i + 1)).replaceAll("\\.+$", "");
             boolean liar = flags.get(i);
-            if (!liar && DENIES.matcher(truth).find()) throw new Reject("사실인 주장을 부정함: " + claim + " -> " + truth);
-            if (liar && CONFIRMS.matcher(truth).find()) throw new Reject("거짓인 주장을 확인함: " + claim + " -> " + truth);
+            if (!liar && (Lang.en() ? DENIES_EN : DENIES).matcher(truth).find())
+                throw new Reject("사실인 주장을 부정함: " + claim + " -> " + truth);
+            if (liar && (Lang.en() ? CONFIRMS_EN : CONFIRMS).matcher(truth).find())
+                throw new Reject("거짓인 주장을 확인함: " + claim + " -> " + truth);
             var words = triggers(c.get("triggers"), claim, resume);
             // 거짓 주장은 이력서에 손잡이(질문 단어)가 있어야 한다. 없으면 운으로만 찌를 수 있다.
             if (liar && words.stream().noneMatch(resume::mentions)) throw new Reject("이력서에 없는 주장 " + claim);
@@ -228,20 +364,20 @@ public final class ApplicantWriter {
             probes.add(new Probe(claim, truth, liar, words, claim));
         }
 
-        String tell = need(text(m.get("tell"), TELL_MAX), "몸짓");
+        String tell = need(text(m.get("tell"), max(TELL_MAX, TELL_MAX_EN)), "몸짓");
         tell = present(tell);
         String confess = m.get("confess") instanceof String c ? ReplyParser.clean(c) : null;
-        confess = need(confess == null ? null : text(confess, CONFESS_MAX), "고백");
-        String hint = need(text(m.get("hint"), HINT_MAX), "숨긴 것");
+        confess = need(confess == null ? null : text(confess, max(CONFESS_MAX, CONFESS_MAX_EN)), "고백");
+        String hint = need(text(m.get("hint"), max(HINT_MAX, HINT_MAX_EN)), "숨긴 것");
 
         // 보고서 문장은 따로 검사한다. 못 쓰면 비워 두고, 보고서가 역할별 공통 문장을 쓴다.
         var report = new ArrayList<String>();
         for (String r : strings(m.get("report"))) {
-            String t = text(WHEN.matcher(r.strip()).replaceFirst(""), REPORT_MAX);
+            String t = text(dropWhen(r.strip()), max(REPORT_MAX, REPORT_MAX_EN));
             if (t != null) report.add(t);
         }
         if (report.size() != 3) report.clear();
-        String elsewhere = m.get("elsewhere") instanceof String e ? text(WHEN.matcher(e.strip()).replaceFirst(""), ELSEWHERE_MAX) : null;
+        String elsewhere = m.get("elsewhere") instanceof String e ? text(dropWhen(e.strip()), max(ELSEWHERE_MAX, ELSEWHERE_MAX_EN)) : null;
 
         var base = skeleton.truth();
         String id = HiddenTruth.GENERATED + skeleton.role().name()
@@ -257,8 +393,21 @@ public final class ApplicantWriter {
     private static final Pattern CONDITION = Pattern.compile(
         "^[^.]*?(?:질문|묻|물으|말|이야기|얘기|화제|대해|관해|관련|언급)[^.]*?(?:면|수록|때마다|때면|때는|때)\\s*,?\\s+");
 
+    /** 영어 몸짓의 조건절: 앞("When asked about the gap, ...")이나 뒤("... whenever the gap comes up."). */
+    private static final Pattern CONDITION_EN_LEAD = Pattern.compile(
+        "^(?:when|whenever|if|as soon as|each time|every time|the more)\\b[^,]*,\\s*", Pattern.CASE_INSENSITIVE);
+    private static final Pattern CONDITION_EN_TAIL = Pattern.compile(
+        "\\s*,?\\s+(?:when|whenever|if|as soon as|each time|every time)\\b[^.]*(\\.?)$", Pattern.CASE_INSENSITIVE);
+
     /** 조건절을 떼고 몸짓만 남긴다. 떼고 나서 너무 짧으면 그대로 둔다. */
     public static String present(String tell) {
+        if (Lang.en()) {
+            String t = CONDITION_EN_LEAD.matcher(tell).replaceFirst("");
+            t = CONDITION_EN_TAIL.matcher(t).replaceFirst(".");
+            t = t.strip();
+            if (t.length() < 12) return tell;
+            return Character.toUpperCase(t.charAt(0)) + t.substring(1);
+        }
         var m = CONDITION.matcher(tell);
         if (!m.find()) return tell;
         String rest = tell.substring(m.end()).strip();
@@ -280,20 +429,29 @@ public final class ApplicantWriter {
         return out;
     }
 
-    /** 화면과 프롬프트에 그대로 들어갈 한국어 한 줄. 비었거나 길거나 외국 문자·마크다운이 섞이면 null. */
+    /** 화면과 프롬프트에 그대로 들어갈 한 줄(지금 언어). 비었거나 길거나 외국 문자·마크다운이 섞이면 null. */
     static String text(Object o, int max) {
         if (!(o instanceof String raw)) return null;
         String s = raw.replace('前', '전').replaceAll("[\\r\\n\\t]+", " ").replaceAll("\\s+", " ").strip();
         s = s.replaceAll("^[\"'“”‘’「」]+|[\"'“”‘’「」]+$", "").strip();
+        if (Lang.en()) s = s.replace('’', '\'').replace('‘', '\'').replace('“', '"').replace('”', '"')
+            .replace("…", "...").replace('—', '-').replace('–', '-');
         if (s.isEmpty() || s.codePointCount(0, s.length()) > max) return null;
-        if (ReplyParser.foreign(s) || MARKUP.matcher(s).find() || !s.matches(".*[가-힣].*")) return null;
+        if (ReplyParser.foreign(s) || MARKUP.matcher(s).find() || !ReplyParser.written(s)) return null;
         return s;
     }
 
     /** 주장과 상관없는 면접 질문에도 흔히 들어가는 말. 질문 단어로 쓰면 "자기소개 해 주세요"가 '자기 통제력' 주장을 찌른다. */
-    static final List<String> GENERIC = List.of(
+    static final List<String> GENERIC = Lang.list(List.of(
         "자기", "소개", "자기소개", "본인", "지원", "경험", "생각", "가장", "중요", "마지막", "말씀", "질문", "이유", "가능",
-        "하고", "있는", "있게");
+        "하고", "있는", "있게"),
+        List.of("the", "and", "for", "with", "from", "into", "over", "about", "your", "you", "yourself", "tell", "me",
+            "experience", "work", "worked", "working", "job", "jobs", "years", "year", "months", "think", "most",
+            "important", "last", "question", "reason", "able", "can", "have", "has", "had", "did", "was", "were",
+            "this", "that", "they", "them", "role", "team", "skills", "skill", "good", "great", "really", "very"));
+
+    /** 질문 단어의 최소 길이. 한글은 두 글자, 영어는 세 글자(한두 글자 영어 낱말은 아무 문장에나 들어간다). */
+    private static int minTrigger() { return Lang.en() ? 3 : 2; }
 
     /**
      * 모델이 준 질문 단어에, 주장 속 단어 중 이력서에 그대로 있는 것을 더한다.
@@ -301,10 +459,19 @@ public final class ApplicantWriter {
      */
     public static List<String> triggers(Object raw, String claim, Resume resume) {
         var out = new LinkedHashSet<String>();
+        boolean en = Lang.en();
         for (String w : strings(raw)) {
-            String t = w.strip();
-            if (t.codePointCount(0, t.length()) >= 2 && t.length() <= TRIGGER_MAX && !MoveWords.PROBE.contains(t)
-                && !GENERIC.contains(t) && !ReplyParser.foreign(t) && !MARKUP.matcher(t).find()) out.add(t);
+            String t = en ? w.strip().toLowerCase(java.util.Locale.ROOT) : w.strip();
+            if (t.codePointCount(0, t.length()) >= minTrigger() && t.length() <= max(TRIGGER_MAX, TRIGGER_MAX_EN)
+                && !MoveWords.PROBE.contains(t) && !GENERIC.contains(t) && !ReplyParser.foreign(t) && !MARKUP.matcher(t).find()
+                && (!en || ReplyParser.written(t))) out.add(t);
+        }
+        if (en) {
+            for (String token : claim.toLowerCase(java.util.Locale.ROOT).split("[^a-z0-9+#'-]+")) {
+                if (token.length() < minTrigger() || MoveWords.PROBE.contains(token) || GENERIC.contains(token)) continue;
+                if (resume.mentions(token)) out.add(token);
+            }
+            return List.copyOf(out);
         }
         for (String token : claim.split("[\\s,.·()]+")) {
             if (token.length() < 2 || MoveWords.PROBE.contains(token) || GENERIC.contains(token)) continue;

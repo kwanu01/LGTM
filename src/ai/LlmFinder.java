@@ -1,5 +1,6 @@
 package ai;
 
+import model.Lang;
 import core.GameConfig;
 import core.GameLog;
 import java.io.IOException;
@@ -31,12 +32,19 @@ public final class LlmFinder {
     public record Candidate(String name, String url) {}
 
     /** 찾은 결과. api 가 없으면 notice 가 그 까닭이다(예: Ollama 는 켜져 있는데 모델이 없음). */
-    public record Found(Optional<ChatApi> api, String notice) {}
+    public record Found(Optional<ChatApi> api, java.util.function.Supplier<String> text) {
+        public Found(Optional<ChatApi> api, String notice) { this(api, () -> notice); }
+
+        /** 지금 언어의 안내. 타이틀에서 언어를 바꿔도 띄울 때의 언어로 나온다. */
+        public String notice() { return text.get(); }
+    }
+
+    private static String compatible() { return Lang.t("OpenAI 호환 서버", "OpenAI-compatible server"); }
 
     private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofMillis(600)).build();
 
     public static Found find(GameConfig cfg) {
-        return find(cfg, cfg.openaiUrl().isBlank() ? COMMON : List.of(new Candidate("OpenAI 호환 서버", cfg.openaiUrl())));
+        return find(cfg, cfg.openaiUrl().isBlank() ? COMMON : List.of(new Candidate(compatible(), cfg.openaiUrl())));
     }
 
     /** candidates 는 auto 일 때 찾아볼 OpenAI 호환 서버. 검사에서는 임시 서버 주소를 넘긴다. */
@@ -50,7 +58,7 @@ public final class LlmFinder {
                     return new Found(Optional.of(new Ollama(cfg.ollamaUrl(), cfg.model())), "");
                 }
                 case OPENAI -> {
-                    var c = cfg.openaiUrl().isBlank() ? candidates : List.of(new Candidate("OpenAI 호환 서버", cfg.openaiUrl()));
+                    var c = cfg.openaiUrl().isBlank() ? candidates : List.of(new Candidate(compatible(), cfg.openaiUrl()));
                     for (var x : c) {
                         var model = openaiModel(x.url(), cfg.openaiModel());
                         if (model.isPresent()) return new Found(Optional.of(new OpenAiApi(x.name(), x.url(), model.get())), "");
@@ -80,15 +88,19 @@ public final class LlmFinder {
             var model = openaiModel(c.url(), cfg.openaiModel());
             if (model.isPresent()) {
                 GameLog.write("llm-find openai " + c.name() + " " + c.url() + " " + model.get());
-                return new Found(Optional.of(new OpenAiApi(c.name(), c.url(), model.get())),
-                    c.name() + "의 " + model.get() + " 모델로 진행합니다.");
+                String name = c.name(), m = model.get();
+                return new Found(Optional.of(new OpenAiApi(name, c.url(), m)),
+                    () -> Lang.t(name + "의 " + m + " 모델로 진행합니다.", "Using the " + m + " model on " + name + "."));
             }
         }
         GameLog.write("llm-find none ollama=" + installed.map(List::toString).orElse("off"));
-        String notice = installed.isPresent()
-            ? "이 PC의 Ollama에 " + cfg.model() + " 모델이 없어 미리 써 둔 지원자로 진행합니다. 설치: ollama pull " + cfg.model()
-            : "로컬 LLM을 찾지 못해 미리 써 둔 지원자로 진행합니다.";
-        return new Found(Optional.empty(), notice);
+        String m = cfg.model();
+        boolean ollama = installed.isPresent();
+        return new Found(Optional.empty(), () -> ollama
+            ? Lang.t("이 PC의 Ollama에 " + m + " 모델이 없어 미리 써 둔 지원자로 진행합니다. 설치: ollama pull " + m,
+                "This PC's Ollama doesn't have the " + m + " model, so the pre-written applicants take over. To install: ollama pull " + m)
+            : Lang.t("로컬 LLM을 찾지 못해 미리 써 둔 지원자로 진행합니다.",
+                "No local LLM found, so the pre-written applicants take over."));
     }
 
     /** "gemma4:12b"는 "gemma4:12b"와 같고, 태그 없는 이름은 ":latest"와 같다. */

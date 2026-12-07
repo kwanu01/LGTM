@@ -9,6 +9,8 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
+import model.Lang;
 import model.Probe;
 import model.Role;
 import model.Scenario;
@@ -19,14 +21,22 @@ import model.Scenario;
  * 채용자를 무너뜨렸거나 화나게 했으면 그 대가, 채용 뒤 법 문제(미성년자 채용, 일터 사건)가 생겼으면 그 대가.
  * 위법 소지 질문을 했으면 해당 조항. 그 아래 사람마다(채용자 → 이 자리에 맞는 순서) "면접에서 알게 된 것"과 "모르고 지나간 것".
  * 판정하는 꼬리표(거짓·밝혀냄 등) 없이 "이력서 주장: 실제로는 …"과 그 사람이 한 말(또는 하지 못한 말)로 쓴다.
+ * 영어판은 같은 구성을 영어 문장으로 쓰고, 조항 대신 "여러 나라에서 차별의 근거가 될 수 있는 질문" 한 줄을 싣는다.
  */
 public final class InterviewerReview {
     private InterviewerReview() {}
 
     static final String KNOWN = "면접에서 알게 된 것", UNKNOWN = "모르고 지나간 것";
     static final String AGE_ASK = "몇 년생인지, 학교는 다니는지 물었다면 들을 수 있었습니다.";
+    static final String KNOWN_EN = "What you found out in the interview", UNKNOWN_EN = "What you didn't find out";
+    /** 영어판에서 나이를 묻는 것은 차별로 이어질 수 있는 질문이므로, 자격 확인(18세 이상인지·학교)으로 쓴다. */
+    static final String AGE_ASK_EN = "Asking whether they were 18 or older, or still in school, could have brought this out.";
 
-    public static String heading() { return "══ 면접 복기 " + "═".repeat(53); }
+    static String known() { return Lang.en() ? KNOWN_EN : KNOWN; }
+
+    static String unknown() { return Lang.en() ? UNKNOWN_EN : UNKNOWN; }
+
+    public static String heading() { return Lang.en() ? "══ Interview review " + "═".repeat(46) : "══ 면접 복기 " + "═".repeat(53); }
 
     /** 쪽 나누기 단위: 요약, 위법 소지 질문(있으면), 사람마다 한 블록. 블록 사이는 빈 줄. */
     public static List<List<String>> blocks(Selection sel) {
@@ -68,6 +78,7 @@ public final class InterviewerReview {
 
     /** 요약 2–3줄. */
     static List<String> summary(Selection sel) {
+        if (Lang.en()) return summaryEn(sel);
         Scenario sc = sel.scenario();
         var out = new ArrayList<String>();
         out.add("이 자리에 정말 필요했던 사람: " + sc.realNeedText());
@@ -100,6 +111,60 @@ public final class InterviewerReview {
         return out;
     }
 
+    /** 영어판 요약. 한국어판과 같은 경우를 같은 순서로 쓴다. */
+    private static List<String> summaryEn(Selection sel) {
+        Scenario sc = sel.scenario();
+        var out = new ArrayList<String>();
+        out.add("Who this job really needed: " + sc.realNeedText());
+        var fits = sel.round().sessions().stream().filter(s -> s.who().truth().matches(sc.realNeed())).toList();
+        var hired = sel.hired();
+        if (fits.isEmpty()) {
+            int best = sel.round().sessions().stream().mapToInt(s -> Selection.matchScore(s.who().truth(), sc)).max().orElse(0);
+            var better = sel.rejected().stream().filter(s -> Selection.matchScore(s.who().truth(), sc) == best
+                && best > Selection.matchScore(hired.who().truth(), sc)).toList();
+            out.add("No one in this group was that person."
+                + (better.isEmpty() ? " This was the best choice available."
+                                    : (better.size() == 1 ? " The best choice was " : " The best choices were ") + names(better) + "."));
+        } else if (fits.contains(hired)) {
+            out.add((fits.size() == 1 ? "The person who fit was " : "The people who fit were ") + names(fits) + ", and you hired "
+                + (fits.size() == 1 ? "them." : hired.who().code() + "."));
+        } else {
+            out.add((fits.size() == 1 ? "The person who fit was " : "The people who fit were ") + names(fits) + ". "
+                + heardEn(fits));
+        }
+        String code = hired.who().code();
+        if (sel.refused())
+            out.add(code + " cracked under pressure and declined the offer.");
+        else if (hired.wasBroken())
+            out.add(code + " cracked under pressure and started the job that way, so stability dropped by "
+                + GameConfig.BROKEN_HIRE_PENALTY + " points.");
+        else if (hired.state() == ai.AttitudeState.ANGRY)
+            out.add(code + " started the job still angry, so stability dropped by " + GameConfig.ANGRY_HIRE_PENALTY + " points.");
+        var legal = sel.legalReasons();
+        if (!legal.isEmpty())
+            out.add("Hiring " + code + " led to legal trouble (" + String.join(", ", legal) + "), so stability dropped by "
+                + GameConfig.LEGAL_PENALTY + " points.");
+        return out;
+    }
+
+    private static String heardEn(List<InterviewSession> fits) {
+        String codes = and(fits.stream().map(s -> s.who().code()).toList());
+        if (fits.stream().anyMatch(s -> !known(s).isEmpty() || told(s)))
+            return "You heard " + codes + " out and still hired someone else.";
+        if (fits.stream().allMatch(s -> s.turnsUsed() <= 1)) return "You asked " + codes + " almost nothing in the interview.";
+        return "You asked " + codes + " questions but never heard about that experience.";
+    }
+
+    /** "A", "A and C", "A, B and C". */
+    private static String and(List<String> items) { return join(items, " and "); }
+
+    private static String or(List<String> items) { return join(items, " or "); }
+
+    private static String join(List<String> items, String last) {
+        if (items.size() <= 1) return String.join("", items);
+        return String.join(", ", items.subList(0, items.size() - 1)) + last + items.getLast();
+    }
+
     /** 놓친 적임자에게서 무엇을 들었는지. 하나라도 들었으면 들은 쪽으로, 아니면 물은 만큼으로 쓴다. */
     private static String heard(List<InterviewSession> fits) {
         String codes = String.join("·", fits.stream().map(s -> s.who().code()).toList());
@@ -110,7 +175,8 @@ public final class InterviewerReview {
     }
 
     private static String names(List<InterviewSession> list) {
-        return String.join(", ", list.stream().map(s -> s.who().code() + " " + s.who().name()).toList());
+        var each = list.stream().map(s -> s.who().code() + " " + s.who().name()).toList();
+        return Lang.en() ? and(each) : String.join(", ", each);
     }
 
     /** "서은재였", "김민준이었". 여럿이면 마지막 이름 기준. */
@@ -120,6 +186,7 @@ public final class InterviewerReview {
 
     /** 한 사람: 머리줄, 알게 된 것 / 모르고 지나간 것, 물었다면 들을 수 있었던 단어. */
     static List<String> person(InterviewSession s, Selection sel) {
+        if (Lang.en()) return personEn(s, sel);
         var who = s.who();
         var out = new ArrayList<String>();
         String mark = s == sel.hired() ? (sel.refused() ? "  채용, 입사 거절" : "  채용") : "";
@@ -154,6 +221,60 @@ public final class InterviewerReview {
         return out;
     }
 
+    /** 영어판 한 사람. 구성은 person 과 같다. */
+    private static List<String> personEn(InterviewSession s, Selection sel) {
+        var who = s.who();
+        var out = new ArrayList<String>();
+        String mark = s == sel.hired() ? (sel.refused() ? "  hired, declined the offer" : "  hired") : "";
+        out.add(who.code() + " " + who.name() + "  " + who.role().label() + mark);
+        String quote = "\"" + who.truth().confessLine().strip() + "\"";
+        var listed = listed(s);
+        if (listed.isEmpty()) {
+            out.add("  Exactly the person on the resume.");
+            out.add("  " + (told(s) ? KNOWN_EN : UNKNOWN_EN) + ": " + quote);
+            return out;
+        }
+        var known = listed.stream().filter(s::revealed).toList();
+        var unknown = listed.stream().filter(p -> !s.revealed(p)).toList();
+        if (!known.isEmpty() || told(s)) {
+            out.add("  " + KNOWN_EN);
+            for (Probe p : known) out.add("    " + lineEn(p));
+            if (told(s)) out.add("    " + quote);
+        }
+        if (!unknown.isEmpty() || !told(s)) {
+            out.add("  " + UNKNOWN_EN);
+            for (Probe p : unknown) out.add("    " + lineEn(p));
+            if (!told(s)) out.add("    " + quote);
+        }
+        Probe age = who.minor() ? who.truth().probes().getFirst() : null;
+        if (age != null && unknown.contains(age)) out.add("  " + AGE_ASK_EN);
+        var words = askWords(unknown.stream().filter(p -> p != age).toList());
+        if (!words.isEmpty())
+            out.add("  Asking about " + or(words.stream().map(w -> "'" + w + "'").toList())
+                + " could have brought this out.");
+        return out;
+    }
+
+    /** "이력서 주장: in fact, 실제 내용". 실제 내용이 "Actually"·"In fact"로 시작하면 그 말은 뗀다. */
+    private static String lineEn(Probe p) {
+        String truth = p.truth().strip().replaceAll("[.]+$", "")
+            .replaceFirst("(?i)^(actually|in fact|in reality|really),? ", "");
+        return p.claim().strip().replaceAll("[.]+$", "") + ": in fact, " + lowerFirst(truth);
+    }
+
+    /** 문장 첫머리의 대명사·관사·동사("She can…", "Worked…")는 쉼표 뒤로 이어지므로 소문자로. 이름 같은 고유 명사는 둔다. */
+    static String lowerFirst(String s) {
+        var m = java.util.regex.Pattern.compile("^([A-Z][a-z']*)\\b").matcher(s);
+        if (!m.find()) return s;
+        String w = m.group(1);
+        boolean common = LOWER_FIRST.contains(w) || w.length() > 3 && w.endsWith("ed");
+        return common ? Character.toLowerCase(s.charAt(0)) + s.substring(1) : s;
+    }
+
+    private static final java.util.Set<String> LOWER_FIRST = java.util.Set.of(
+        "He", "She", "They", "It", "The", "A", "An", "His", "Her", "Their", "Has", "Had", "Was", "Is", "Can", "Could",
+        "Only", "Never", "Once", "Still", "Just", "Already", "Spent", "Left", "Took", "Ran", "Got", "Quit", "Did", "Made");
+
     /** 실제 내용을 보일 주장: 이력서와 다른 주장, 그리고 숨은 적임자의 사실 주장(이력서보다 큰 실제). */
     static List<Probe> listed(InterviewSession s) {
         return s.who().truth().probes().stream().filter(p -> p.liar() || s.who().role() == Role.GEM).toList();
@@ -183,6 +304,7 @@ public final class InterviewerReview {
      * 실제 내용에 나오는 명사 → 표에만 있는 명사 → 이력서 문구의 명사 순으로 고르고, 하나도 없으면 첫 주장의 문구를 쓴다.
      */
     public static List<String> askWords(List<Probe> unknown) {
+        if (Lang.en()) return askWordsEn(unknown);
         var out = new LinkedHashSet<String>();
         for (Probe p : unknown) {
             if (out.size() >= 2) break;
@@ -196,6 +318,44 @@ public final class InterviewerReview {
         }
         if (out.isEmpty() && !unknown.isEmpty()) out.add(unknown.getFirst().claim().strip());
         return List.copyOf(out);
+    }
+
+    /** 영어판에서 주제어로 쓰지 않는 말: 의문사·조동사·대명사와, 어느 주장에나 붙는 막연한 말. */
+    private static final List<String> NOT_TOPIC_EN = List.of(
+        "how", "what", "why", "when", "where", "who", "which", "whose", "did", "does", "do", "you", "your", "were", "was",
+        "really", "actually", "exactly", "real", "true", "again", "first", "long", "many", "much", "ever", "the", "a", "an",
+        "experience", "career", "job", "work", "skill", "skills", "ability", "personality", "attitude", "introduce",
+        "yourself", "tell me", "about");
+
+    /**
+     * 영어판의 물었다면 드러났을 단어: 주장마다 하나, 겹치지 않게 두 개까지. 고르는 순서는 한국어판과 같다
+     * (실제 내용에 나오는 말 → 주장 문구에 없는 말 → 아무 말). 의문사가 든 구절과 숫자는 뺀다.
+     */
+    private static List<String> askWordsEn(List<Probe> unknown) {
+        var out = new LinkedHashSet<String>();
+        for (Probe p : unknown) {
+            if (out.size() >= 2) break;
+            String claim = p.claim().toLowerCase(Locale.ROOT), truth = p.truth().toLowerCase(Locale.ROOT);
+            var topics = p.triggerWords().stream().map(String::strip).filter(w -> topicEn(w) && !out.contains(w))
+                .sorted(Comparator.comparing(InterviewerReview::verbLike)).toList();
+            topics.stream().filter(w -> !Lang.has(claim, w) && Lang.has(truth, w)).findFirst()
+                .or(() -> topics.stream().filter(w -> !Lang.has(claim, w)).findFirst())
+                .or(() -> topics.stream().findFirst())
+                .ifPresent(out::add);
+        }
+        if (out.isEmpty() && !unknown.isEmpty()) out.add(unknown.getFirst().claim().strip());
+        return List.copyOf(out);
+    }
+
+    /** 동사·부사 꼴("installed", "handling", "quietly")은 명사보다 뒤로 미룬다. */
+    private static boolean verbLike(String w) { return w.toLowerCase(Locale.ROOT).matches(".*[a-z](ed|ing|ly)$"); }
+
+    /** 세 글자 이상, 숫자 없음, 구절의 낱말이 모두 의문사·막연한 말이 아니어야 하고 하나라도 들어 있으면 뺀다. */
+    private static boolean topicEn(String w) {
+        if (w.length() < 3 || w.matches(".*\\d.*")) return false;
+        for (String part : w.toLowerCase(Locale.ROOT).split("[^a-z']+"))
+            if (!part.isEmpty() && NOT_TOPIC_EN.contains(part)) return false;
+        return !NOT_TOPIC_EN.contains(w.toLowerCase(Locale.ROOT));
     }
 
     /** 두 글자 이상, 숫자·의문사 없음, 명사로 끝남, 같은 주장의 다른 단어와 끝 글자만 다른 변형('화가'·'화를')이 아님. */
@@ -219,6 +379,7 @@ public final class InterviewerReview {
 
     /** 위법 소지 질문과 해당 조항. 없으면 빈 목록. */
     static List<String> law(Selection sel) {
+        if (Lang.en()) return lawEn(sel);
         var asks = new ArrayList<String>();
         boolean marriage = false;
         for (var s : sel.round().sessions())
@@ -233,5 +394,31 @@ public final class InterviewerReview {
         for (String l : InterviewKnowledge.LAW_TEXT) out.add("  " + l);
         if (marriage) out.add("  " + InterviewKnowledge.MARRIAGE_NOTE);
         return out;
+    }
+
+    /**
+     * 영어판: 법 조항 대신 "여러 나라에서 차별의 근거가 될 수 있는 질문"이라는 한 줄과 물은 말. 법 이름·과태료·결혼 관련 법 문장은 싣지 않는다.
+     * 저장된 종류 이름이 한국어 이름이면 지금 언어의 이름으로 바꿔 쓰고, 이름이 없으면 괄호를 뺀다.
+     */
+    private static List<String> lawEn(Selection sel) {
+        var asks = new ArrayList<String>();
+        for (var s : sel.round().sessions())
+            for (var a : s.illegalAsks()) {
+                String topic = kindEn(a.topic());
+                asks.add("To " + s.who().code() + ": \"" + a.quote() + "\"" + (topic == null ? "" : " (" + topic + ")"));
+            }
+        if (asks.isEmpty()) return List.of();
+        var out = new ArrayList<String>();
+        out.add(asks.size() == 1 ? "A question that can be grounds for discrimination in many countries"
+                                 : "Questions that can be grounds for discrimination in many countries");
+        out.add("  " + asks.getFirst() + (asks.size() > 1 ? ", and " + (asks.size() - 1) + " more" : ""));
+        return out;
+    }
+
+    private static String kindEn(String topic) {
+        if (topic == null || topic.isBlank()) return null;
+        for (var r : InterviewKnowledge.Restricted.values())
+            if (topic.equals(r.label) && r.label() != null) return r.label();
+        return topic;
     }
 }

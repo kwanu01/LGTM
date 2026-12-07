@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import model.Lang;
 
 /**
  * 모델 응답을 대사로 바꾼다 (문서 02 §8-7). JSON → 정규식 → 실패 시 empty(호출부가 대체 대사).
@@ -20,9 +21,43 @@ public final class ReplyParser {
         "[\\p{IsHan}\\p{IsHiragana}\\p{IsKatakana}\\p{IsCyrillic}\\p{IsArabic}\\p{IsThai}\\p{IsDevanagari}]");
     private static final Pattern STAGE = Pattern.compile("\\([^)]*\\)|\\[[^]]*]|\\*[^*]*\\*");
     private static final Pattern LABEL = Pattern.compile("^(지원자|면접관|[가-힣]{2,4})\\s*[:：]\\s*");
+    /** 영어 대사에 섞이면 안 되는 문자: 위의 문자에 한글을 더한다. */
+    private static final Pattern FOREIGN_EN = Pattern.compile(
+        "[\\p{IsHangul}\\p{IsHan}\\p{IsHiragana}\\p{IsKatakana}\\p{IsCyrillic}\\p{IsArabic}\\p{IsThai}\\p{IsDevanagari}]");
+    /** 영어 이름표: "Applicant:", "Interviewer:", 또는 이름 한두 낱말 뒤의 쌍점("Emily:", "Emily Carter:"). */
+    private static final Pattern LABEL_EN = Pattern.compile(
+        "^(?:(?i:applicant|interviewer|candidate)|[A-Z][a-z]+(?: [A-Z][a-z]+)?)\\s*:\\s+");
 
-    /** 한국어 문장에 들어가면 안 되는 문자가 섞였는가. */
-    static boolean foreign(String s) { return FOREIGN.matcher(s).find(); }
+    /** 지금 언어의 문장에 들어가면 안 되는 문자가 섞였는가. */
+    static boolean foreign(String s) { return (Lang.en() ? FOREIGN_EN : FOREIGN).matcher(s).find(); }
+
+    /** 지금 언어의 글자가 하나라도 있는가. 한국어는 한글, 영어는 영문자. */
+    static boolean written(String s) { return Lang.en() ? s.matches("(?s).*[A-Za-z].*") : s.matches(".*[가-힣].*"); }
+
+    /**
+     * 영어 문장 첫머리의 입버릇("To be honest,", "Frankly,", "Truth be told,"). 한국어 LEAD_IN 과 같은 이유로 떼고,
+     * 남은 문장의 첫 글자를 대문자로 올린다.
+     */
+    private static final Pattern LEAD_IN_EN = Pattern.compile(
+        "(?:^|(?<=[.!?] ))(?:to be (?:honest|precise|exact|frank)|honestly(?: speaking)?|frankly(?: speaking)?"
+        + "|truth be told|to tell (?:you )?the truth|if i'?m (?:being )?honest|the way i see it|in my (?:honest )?opinion"
+        + "|personally speaking)\\s*,\\s*", Pattern.CASE_INSENSITIVE);
+
+    /** 영어 입버릇을 떼고 그 자리에서 이어지는 문장의 첫 글자를 대문자로. */
+    static String dropLeadInEn(String s) {
+        var m = LEAD_IN_EN.matcher(s);
+        var b = new StringBuilder();
+        int at = 0;
+        while (m.find()) {
+            b.append(s, at, m.start());
+            at = m.end();
+            if (at < s.length()) {
+                b.append(Character.toUpperCase(s.charAt(at)));
+                at++;
+            }
+        }
+        return b.append(s.substring(Math.min(at, s.length()))).toString();
+    }
 
     public static Optional<Reply> parse(String raw) {
         if (raw == null || raw.isBlank()) return Optional.empty();
@@ -86,8 +121,13 @@ public final class ReplyParser {
 
     static final int REPEAT_MIN = 10;
 
-    /** 한 문장. 말줄임표("지점에서... 3년 동안")는 문장 끝으로 보지 않는다. */
-    private static final Pattern SENTENCE = Pattern.compile("\\S.*?(?:(?<!\\.)[.!?](?=\\s|$)|$)");
+    /** 마침표가 문장 끝이 아닌 영어 약어("3 a.m. shift", "Dr. Kim"). 한글 문장에는 걸리지 않는다. */
+    private static final String ABBR = "(?<!\\b(?i:a\\.m|p\\.m|mr|mrs|ms|dr|st|jr|sr|vs|e\\.g|i\\.e|u\\.s))";
+    /** 한 문장. 말줄임표("지점에서... 3년 동안")와 영어 약어의 마침표는 문장 끝으로 보지 않는다. */
+    private static final Pattern SENTENCE = Pattern.compile("\\S.*?(?:(?<!\\.)" + ABBR + "[.!?](?=\\s|$)|$)");
+    /** 긴 대사를 줄일 때 쓰는 문장. 영어는 약어와 소수점("3.5")에서 자르지 않는다. */
+    private static final Pattern WHOLE = Pattern.compile("[^.!?…]+[.!?…]+");
+    private static final Pattern WHOLE_EN = Pattern.compile("\\S.*?" + ABBR + "[.!?…]+(?=\\s|$)");
 
     private static java.util.List<String> sentences(String s) {
         var out = new java.util.ArrayList<String>();
@@ -119,23 +159,28 @@ public final class ReplyParser {
         if (line == null) return null;
         String s = line.replace('\n', ' ').replace('\r', ' ').strip();
         s = STAGE.matcher(s).replaceAll(" ");
-        s = LABEL.matcher(s.strip()).replaceFirst("");
+        s = (Lang.en() ? LABEL_EN : LABEL).matcher(s.strip()).replaceFirst("");
         s = s.replaceAll("^[\"'“”‘’「」]+|[\"'“”‘’「」]+$", "");
         var b = new StringBuilder();
         s.codePoints().filter(c -> c < 0x1F000 && !(c >= 0x2600 && c <= 0x27BF) && c != 0xFE0F).forEach(b::appendCodePoint);
         s = b.toString().replaceAll("[#*_`]", "").replaceAll("\\s+", " ").strip();
-        s = LEAD_IN.matcher(s).replaceAll("").strip();
-        s = ORDER.matcher(s).replaceAll("$1해 주시겠습니까?");
-        s = GIVE_ASK.matcher(s).replaceAll("$1드려야 합니까?");
-        if (s.isEmpty() || FOREIGN.matcher(s).find()) return null;
-        if (!s.matches(".*[가-힣].*")) return null;
-        if (s.length() > GameConfig.REPLY_MAX) s = firstSentences(s, GameConfig.REPLY_MAX);
+        if (Lang.en()) {
+            s = dropLeadInEn(s).strip();
+        } else {
+            s = LEAD_IN.matcher(s).replaceAll("").strip();
+            s = ORDER.matcher(s).replaceAll("$1해 주시겠습니까?");
+            s = GIVE_ASK.matcher(s).replaceAll("$1드려야 합니까?");
+        }
+        if (s.isEmpty() || foreign(s)) return null;
+        if (!written(s)) return null;
+        int max = Lang.en() ? GameConfig.REPLY_MAX_EN : GameConfig.REPLY_MAX;
+        if (s.length() > max) s = firstSentences(s, max);
         return s == null || s.isBlank() ? null : s;
     }
 
     /** 앞에서부터 문장을 붙여 max 안에 들어가는 만큼만. 한 문장도 안 들어가면 null. */
     static String firstSentences(String s, int max) {
-        var m = Pattern.compile("[^.!?…]+[.!?…]+").matcher(s);
+        var m = (Lang.en() ? WHOLE_EN : WHOLE).matcher(s);
         var b = new StringBuilder();
         while (m.find()) {
             String next = m.group().strip();
@@ -159,7 +204,7 @@ public final class ReplyParser {
         if (raw == null) return Optional.empty();
         String s = raw.strip().split("\\R", 2)[0];
         s = s.replaceAll("^[\"'“”‘’]+|[\"'“”‘’]+$", "").strip();
-        if (s.isEmpty() || s.length() > 32 || FOREIGN.matcher(s).find() || !s.matches(".*[가-힣].*"))
+        if (s.isEmpty() || s.length() > (Lang.en() ? 90 : 32) || foreign(s) || !written(s))
             return Optional.empty();
         return Optional.of(s);
     }

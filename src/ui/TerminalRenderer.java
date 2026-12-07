@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
+import model.Lang;
 
 /**
  * 창을 채우는 전체 화면 (문서 03 §4는 100×30 고정). 바뀐 줄만 다시 쓰고, 기다리는 동안에는 포트레이트 프레임만 바뀐다.
@@ -102,7 +103,7 @@ public final class TerminalRenderer implements Screen {
 
     @Override
     public synchronized void applicant(String text) {
-        add(DialoguePane.Kind.APPLICANT, session() == null ? "" : session().who().name(), text);
+        add(DialoguePane.Kind.APPLICANT, session() == null ? "" : session().who().speaker(), text);
     }
 
     @Override
@@ -347,7 +348,7 @@ public final class TerminalRenderer implements Screen {
         int in = layout.inner(), left = layout.left(), right = layout.right();
         var rows = new ArrayList<String>();
         rows.add(top());
-        rows.add(header("TO 1   남은 질문 " + Math.max(0, s.turnsLeft())));
+        rows.add(header(Lang.t("TO 1   남은 질문 ", "Questions left ") + Math.max(0, s.turnsLeft())));
         rows.add("├" + Row.repeat("─", left) + "┬" + Row.repeat("─", right) + "┤");
         var l = leftPane(s);
         var r = rightPane(s);
@@ -360,7 +361,7 @@ public final class TerminalRenderer implements Screen {
         }
         rows.add("├" + Row.repeat("─", left) + "┴" + Row.repeat("─", right) + "┤");
         int talk = layout.dialogue();
-        var said = dialogue.lines(in - 2, talk - 1, thinking ? s.who().name() : null);
+        var said = dialogue.lines(in - 2, talk - 1, thinking ? s.who().speaker() : null);
         rows.add(full("", Style.PLAIN));
         for (int i = 0; i < talk - 1; i++) {
             var line = i < said.size() ? said.get(i) : new DialoguePane.Line("", Style.PLAIN);
@@ -382,7 +383,7 @@ public final class TerminalRenderer implements Screen {
         boolean small = layout.narrow();
         var people = round.sessions().stream().map(InterviewSession::who).toList();
         var face = Portrait.draw(Portrait.look(people, index), s.state(), thinking ? frame : 0, small);
-        String name = who.name() + "  " + who.age() + "세";
+        String name = who.nameAge();
         var out = new ArrayList<PaneLine>();
         if (small) {
             int w = layout.left();
@@ -403,16 +404,16 @@ public final class TerminalRenderer implements Screen {
         int w = layout.right();
         var posting = round.scenario().posting();
         var out = new ArrayList<DialoguePane.Line>();
-        out.add(new DialoguePane.Line(" 요구 조건", Style.BOLD));
+        out.add(new DialoguePane.Line(Lang.t(" 요구 조건", " Requirements"), Style.BOLD));
         for (int k = 0; k < posting.size(); k++)
             out.add(new DialoguePane.Line(fit("  " + (k + 1) + ". " + Glyphs.plain(posting.get(k)), w), Style.PLAIN));
         if (!small) out.add(new DialoguePane.Line(" " + Row.repeat("─", w - 2), Style.DIM));
-        out.add(new DialoguePane.Line(" 이력서", Style.BOLD));
+        out.add(new DialoguePane.Line(Lang.t(" 이력서", " Resume"), Style.BOLD));
         for (String line : s.who().resume().lines()) out.add(new DialoguePane.Line(fit("   - " + Glyphs.plain(line), w), Style.PLAIN));
         // 좁은 화면에서는 지원자 번호를 왼쪽 이름 줄로 옮기고 요구 조건 3개를 모두 보인다.
         if (!small) {
             out.add(new DialoguePane.Line(" " + Row.repeat("─", w - 2), Style.DIM));
-            out.add(new DialoguePane.Line("  지원자 " + s.who().code() + " / " + round.sessions().size(), Style.PLAIN));
+            out.add(new DialoguePane.Line(Lang.t("  지원자 ", "  Applicant ") + s.who().code() + " / " + round.sessions().size(), Style.PLAIN));
         }
         return out;
     }

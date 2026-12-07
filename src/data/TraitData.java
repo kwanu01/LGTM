@@ -1,6 +1,7 @@
 package data;
 
 import java.util.List;
+import model.Lang;
 import model.Trait;
 
 /**
@@ -13,7 +14,7 @@ public final class TraitData {
     private static final String HAEYO = "존댓말(해요체)";
     private static final String HASIPSIO = "존댓말(하십시오체)";
 
-    public static final List<Trait> ALL = List.of(
+    private static final List<Trait> KO = List.of(
         new Trait("B1_BLOW", "허세형",
             "항상 여유 있고, 자기 경험을 과장해서 말한다. 상대가 의심하면 더 크게 말한다. 모르는 것도 아는 것처럼 말한다.",
             1.2, 85, 1.0, 0.4, HAEYO),
@@ -54,8 +55,14 @@ public final class TraitData {
             "일을 어떻게 하겠다는 계획부터 말한다. 이전 일터에서 바꾼 것을 예로 들고, 들어가면 바꿀 것을 제안한다.",
             1.3, 85, 1.1, 0.5, HASIPSIO));
 
-    public static Trait byId(String id) {
-        return ALL.stream().filter(t -> t.id().equals(id)).findFirst()
+    /** 지금 언어의 성격 표(영어판은 TraitDataEn). */
+    public static final List<Trait> ALL = Lang.list(KO, TraitDataEn.ALL);
+
+    public static Trait byId(String id) { return byId(id, Lang.now()); }
+
+    /** 정한 언어의 표에서 찾는다. 미리 써 둔 지원자 묶음은 언어마다 따로 읽는다. */
+    public static Trait byId(String id, Lang lang) {
+        return Lang.in(lang, ALL).stream().filter(t -> t.id().equals(id)).findFirst()
             .orElseThrow(() -> new IllegalArgumentException(id));
     }
 }

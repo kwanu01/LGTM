@@ -4,12 +4,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import model.HiddenTruth;
+import model.Lang;
 import model.Probe;
 import model.TruthKind;
 
 /**
  * 숨은 진실 17종 (문서 02 §3의 15종과 나이를 속인 미성년자 2종). 각 진실은 주장과 어긋나지 않는 이력서 후보(resumeIds)를 갖는다.
  * liar=false 인 주장은 찌르면 진가가 드러나고, liar=true 인 주장은 찌르면 회피와 모순이 나온다.
+ * 영어판의 같은 표는 TruthDataEn 에 있다(같은 id·순서·진위). ALL 은 읽을 때마다 지금 언어의 표를 보여 준다.
  */
 public final class TruthData {
     private TruthData() {}
@@ -18,7 +20,7 @@ public final class TruthData {
         return new Probe(claim, truth, liar, List.of(triggers), claim);
     }
 
-    public static final List<HiddenTruth> ALL = List.of(
+    private static final List<HiddenTruth> KO = List.of(
         new HiddenTruth("C1_REAL_GENIUS", TruthKind.GEM, Set.of("SHIP_ALONE", "REPEAT", "NOT_COUNT", "NO_QUESTIONS"),
             "질문을 받으면 3초 멈췄다가 정확한 숫자로 답한다.",
             List.of(
@@ -202,17 +204,20 @@ public final class TruthData {
         minor(true),
         minor(false));
 
+    /** 지금 언어의 진실 표. */
+    public static final List<HiddenTruth> ALL = Lang.list(KO, TruthDataEn.ALL);
+
     /**
      * 나이를 속인 미성년자(부풀린 이력의 한 갈래). 첫 주장이 이력서의 나이다. 형의 신분증을 도용했으면 id 가 _MINOR_ID 로 끝난다.
      * 여자 지원자는 IntervieweeFactory 가 '형'을 '언니'로 바꾼다. 진짜 필요 조건을 배신하는 결함이 아니므로 TRAP_FOR_NEED 에는 없다.
      */
     private static HiddenTruth minor(boolean stolenId) {
-        int claimed = AgeData.MINOR_CLAIMED, real = AgeData.MINOR_REAL;
-        String way = AgeData.way(stolenId, model.Gender.MALE);
+        int claimed = AgeData.minorClaimed(Lang.KO), real = AgeData.MINOR_REAL;
+        String way = AgeData.way(stolenId, model.Gender.MALE, Lang.KO);
         return new HiddenTruth(stolenId ? "C16_MINOR_ID" : "C16_MINOR", TruthKind.DEFECT, Set.of(),
             "생년월일을 말하기 전에 손가락으로 몰래 셈을 한다.",
             List.of(
-                AgeData.ageProbe(claimed, real, stolenId, model.Gender.MALE),
+                AgeData.ageProbe(claimed, real, stolenId, model.Gender.MALE, Lang.KO),
                 p("편의점 아르바이트 1년", "주말에만 석 달 했다", true,
                     "편의점", "아르바이트", "1년", "주말", "기간"),
                 p("언제든 근무 가능", "평일 낮에는 학교 수업이 있어 저녁과 주말만 된다", true,
